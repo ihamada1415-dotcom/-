@@ -1,7 +1,7 @@
 import 'dart:ui' show Color;
 
-/// خيارات تخصيص الشخصية. كل خيار عبارة عن رقم (index) داخل قائمة ثابتة،
-/// عشان الشخصية تنحفظ في Firestore كأرقام صغيرة وتنرسم بنفس الشكل عند الكل.
+/// خيارات تخصيص الشخصية. كل خيار رقم داخل قائمة ثابتة، عشان الشخصية
+/// تنحفظ في Firestore كأرقام صغيرة وتنرسم بنفس الشكل عند الكل.
 class Avatar {
   const Avatar({
     this.skin = 1,
@@ -16,43 +16,36 @@ class Avatar {
   final int outfit;
 
   static const skinTones = <Color>[
-    Color(0xFFFFE0C4),
-    Color(0xFFF1C28E),
-    Color(0xFFD59A6A),
-    Color(0xFFA8693F),
-    Color(0xFF6E4226),
+    Color(0xFFFFE3CF),
+    Color(0xFFF6CDA8),
+    Color(0xFFE3AD82),
+    Color(0xFFC68B5E),
+    Color(0xFF9A6440),
+    Color(0xFF6B4129),
   ];
 
   static const hairColors = <Color>[
-    Color(0xFF1E1A18),
-    Color(0xFF5A3A22),
-    Color(0xFFB0702C),
-    Color(0xFFE2C27A),
-    Color(0xFF9A2E2E),
-    Color(0xFF3B4F8C),
+    Color(0xFF2A2321),
+    Color(0xFF5B3A26),
+    Color(0xFF9A5B2E),
+    Color(0xFFD9A35B),
+    Color(0xFF8E3B3B),
+    Color(0xFF3D4C7A),
+    Color(0xFF5E7A5A),
+    Color(0xFFB7A9C9),
   ];
 
-  static const hairStyles = <HairStyle>[
-    HairStyle.short,
-    HairStyle.long,
-    HairStyle.spiky,
-    HairStyle.bun,
-    HairStyle.cap,
-    HairStyle.hijab,
-    HairStyle.ghutra,
-  ];
+  static const hairStyles = HairStyle.values;
 
   static const outfits = <Outfit>[
-    Outfit('تيشيرت أزرق', Color(0xFF3D6FD9), Color(0xFF2B50A3), Color(0xFF2E2E3A)),
-    Outfit('هودي أخضر', Color(0xFF3FA36B), Color(0xFF2C7A4F), Color(0xFF3A3328),
-        hoodie: true),
-    Outfit('تيشيرت أحمر', Color(0xFFD9483D), Color(0xFFA3322B), Color(0xFF2E2E3A)),
-    Outfit('هودي بنفسجي', Color(0xFF8A5CD6), Color(0xFF6440A3), Color(0xFF26262E),
-        hoodie: true),
-    Outfit('ثوب', Color(0xFFF4F4F0), Color(0xFFD6D6CE), Color(0xFFF4F4F0),
-        long: true),
-    Outfit('عباية', Color(0xFF1F1F24), Color(0xFF111114), Color(0xFF1F1F24),
-        long: true),
+    Outfit('تيشيرت', OutfitKind.tee, Color(0xFF4F7FD9)),
+    Outfit('هودي', OutfitKind.hoodie, Color(0xFF5E8F6E)),
+    Outfit('سويتر', OutfitKind.sweater, Color(0xFF9B4A55)),
+    Outfit('هودي', OutfitKind.hoodie, Color(0xFF7B63C7)),
+    Outfit('ثوب', OutfitKind.thobe, Color(0xFFF7F5EF)),
+    Outfit('عباية', OutfitKind.abaya, Color(0xFF26242B)),
+    Outfit('جاكيت', OutfitKind.jacket, Color(0xFF2F3E5C)),
+    Outfit('تيشيرت', OutfitKind.tee, Color(0xFFE0A93E)),
   ];
 
   Color get skinColor => skinTones[skin % skinTones.length];
@@ -92,25 +85,28 @@ class Avatar {
 enum HairStyle {
   short('قصير'),
   long('طويل'),
-  spiky('منكوش'),
+  curly('كيرلي'),
   bun('كعكة'),
   cap('كاب'),
   hijab('حجاب'),
-  ghutra('غترة');
+  ghutra('غترة'),
+  shemagh('شماغ');
 
   const HairStyle(this.label);
   final String label;
+
+  /// أغطية الرأس تستخدم "اللون" كلون القماش بدل لون الشعر.
+  bool get isCovering => this == hijab || this == ghutra || this == shemagh;
 }
 
-class Outfit {
-  const Outfit(this.label, this.main, this.dark, this.pants,
-      {this.hoodie = false, this.long = false});
-  final String label;
-  final Color main;
-  final Color dark;
-  final Color pants;
-  final bool hoodie;
+enum OutfitKind { tee, hoodie, sweater, thobe, abaya, jacket }
 
-  /// لبس طويل (ثوب / عباية) يغطي الرجلين.
-  final bool long;
+class Outfit {
+  const Outfit(this.label, this.kind, this.color);
+  final String label;
+  final OutfitKind kind;
+  final Color color;
+
+  /// لبس طويل يغطي الرجلين.
+  bool get long => kind == OutfitKind.thobe || kind == OutfitKind.abaya;
 }

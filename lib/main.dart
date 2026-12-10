@@ -24,9 +24,5 @@ Future<void> main() async {
     FirebaseDatabase.instance.useDatabaseEmulator(_emulatorHost, 9000);
   }
 
-  if (FirebaseAuth.instance.currentUser == null) {
-    await FirebaseAuth.instance.signInAnonymously();
-  }
-
   runApp(const ProviderScope(child: LibraryFocusApp()));
 }

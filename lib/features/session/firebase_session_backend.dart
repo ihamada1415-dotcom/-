@@ -25,7 +25,7 @@ class FirebaseSessionBackend implements SessionBackend {
 
   final RoomRepository rooms;
   final SessionRepository sessions;
-  final PresenceService presence;
+  final PresenceGateway presence;
   final String uid;
   final String roomId;
   final int seatIndex;

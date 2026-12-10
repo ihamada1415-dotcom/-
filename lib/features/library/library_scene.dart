@@ -1,48 +1,75 @@
-import 'dart:math';
+import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme.dart';
 import '../avatar/avatar_model.dart';
-import '../avatar/pixel_avatar_painter.dart';
+import '../avatar/character_painter.dart';
 import '../rooms/room_models.dart';
+import 'library_backdrop.dart';
 import 'scene_layout.dart';
 
-enum _Phase { entering, sitting, standingUp, cheering, walkingOut, gone }
+enum _Phase { entering, sittingDown, sitting, standingUp, cheering, walkingOut, gone }
+
+enum SceneEventKind { joined, burned, completed }
+
+/// حدث يصير بالمكتبة (للإشعارات اللي تطلع فوق).
+class SceneEvent {
+  const SceneEvent(this.kind, this.seat);
+  final SceneEventKind kind;
+  final Seat seat;
+}
 
 class _Occupant {
   _Occupant(this.seat, this.phase, this.phaseStart);
 
   Seat seat;
   _Phase phase;
-  int phaseStart; // ms على ساعة المشهد
+  double phaseStart; // ثواني على ساعة المشهد
   bool burned = false;
 
   String get key => '${seat.index}_${seat.sessionId}';
+  int get row => SceneLayout.rowOf(seat.index);
 }
 
-/// المكتبة: طاولتين طويلة، كل طاولة 6 كراسي. الشخصيات تدخل من اليمين،
-/// تمشي ورا الطاولة لين كرسيها وتجلس تقرأ. اللي يحرق الروم يقوم ويطلع وفوقه 🔥.
+class _Particle {
+  _Particle(this.origin, this.velocity, this.born, this.life, this.color, this.size, this.kind);
+  final Offset origin;
+  final Offset velocity;
+  final double born;
+  final double life;
+  final Color color;
+  final double size;
+  final int kind; // 0 = جمرة، 1 = نجمة
+}
+
+/// المكتبة: صفين طاولات بمنظور، الشخصيات تدخل من اليمين وتمشي ورا الطاولة
+/// لين كرسيها وتجلس تقرأ. اللي يحرق الروم يقوم وتطلع منه جمرات 🔥 ويمشي برا.
 class LibraryScene extends StatefulWidget {
-  const LibraryScene({super.key, required this.seats, this.myUid});
+  const LibraryScene({super.key, required this.seats, this.myUid, this.onEvent, this.ready = true});
 
   final List<Seat> seats;
   final String? myUid;
+  final ValueChanged<SceneEvent>? onEvent;
+
+  /// false while the seats are still loading: nothing is drawn and nobody counts as joining.
+  final bool ready;
 
   @override
   State<LibraryScene> createState() => _LibrarySceneState();
 }
 
 class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderStateMixin {
-  static const _frameMs = 1000 ~/ 12; // أنيميشن بكسل ~12 إطار بالثانية
-  static const _walkSpeed = 110.0; // بكسل بالثانية
-  static const _standUpMs = 450;
-  static const _cheerMs = 1600;
+  static const _walkSpeed = 95.0; // نقطة بالثانية
+  static const _sitDur = 0.45;
+  static const _standDur = 0.5;
+  static const _cheerDur = 1.8;
 
   late final Ticker _ticker;
-  int _now = 0;
+  double _now = 0;
   final _occupants = <String, _Occupant>{};
+  final _particles = <_Particle>[];
+  final _rnd = math.Random();
   bool _initialized = false;
 
   @override
@@ -50,15 +77,10 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
     super.initState();
     _sync(widget.seats);
     _ticker = createTicker((elapsed) {
-      final ms = elapsed.inMilliseconds;
-      if (ms ~/ _frameMs != _now ~/ _frameMs) {
-        setState(() {
-          _now = ms;
-          _advance();
-        });
-      } else {
-        _now = ms;
-      }
+      setState(() {
+        _now = elapsed.inMicroseconds / 1e6;
+        _advance();
+      });
     })..start();
   }
 
@@ -74,7 +96,14 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
     super.dispose();
   }
 
+  void _emit(SceneEventKind kind, Seat seat) {
+    final cb = widget.onEvent;
+    if (cb == null || !_initialized) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => cb(SceneEvent(kind, seat)));
+  }
+
   void _sync(List<Seat> seats) {
+    if (!widget.ready) return;
     final present = <String>{};
     for (final s in seats) {
       final key = '${s.index}_${s.sessionId}';
@@ -82,10 +111,9 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
       final occ = _occupants[key];
       if (occ == null) {
         // أول ما تفتح المكتبة، الموجودين يكونون جالسين أصلًا.
-        final phase = !_initialized || s.state != SeatState.sitting
-            ? _Phase.sitting
-            : _Phase.entering;
-        final o = _occupants[key] = _Occupant(s, phase, _now);
+        final o = _occupants[key] =
+            _Occupant(s, _initialized ? _Phase.entering : _Phase.sitting, _now);
+        if (_initialized) _emit(SceneEventKind.joined, s);
         if (s.state != SeatState.sitting) _beginExit(o, s.state);
         continue;
       }
@@ -99,166 +127,232 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
     _initialized = true;
   }
 
-  bool _isSeated(_Occupant o) => o.phase == _Phase.entering || o.phase == _Phase.sitting;
+  bool _isSeated(_Occupant o) =>
+      o.phase == _Phase.entering || o.phase == _Phase.sittingDown || o.phase == _Phase.sitting;
 
   void _beginExit(_Occupant o, SeatState state) {
     o.burned = state == SeatState.leaving;
     o.phase = state == SeatState.celebrating ? _Phase.cheering : _Phase.standingUp;
     o.phaseStart = _now;
+    _emit(o.burned ? SceneEventKind.burned : SceneEventKind.completed, o.seat);
+    _burst(o);
   }
 
-  int _walkMs(double distance) => (distance / _walkSpeed * 1000).round();
+  void _burst(_Occupant o) {
+    final x = SceneLayout.seatX(o.seat.index);
+    final y = SceneLayout.sitTop(o.seat.index) + SceneLayout.charHeight(o.row) * 0.3;
+    final n = o.burned ? 22 : 18;
+    for (var i = 0; i < n; i++) {
+      final a = o.burned ? -math.pi / 2 + (_rnd.nextDouble() - 0.5) * 1.6 : _rnd.nextDouble() * math.pi * 2;
+      final v = o.burned ? 30 + _rnd.nextDouble() * 60 : 60 + _rnd.nextDouble() * 90;
+      _particles.add(_Particle(
+        Offset(x + (_rnd.nextDouble() - 0.5) * 30, y),
+        Offset(math.cos(a) * v, math.sin(a) * v),
+        _now + _rnd.nextDouble() * (o.burned ? 0.9 : 0.2),
+        1.0 + _rnd.nextDouble() * 0.9,
+        o.burned
+            ? [const Color(0xFFFF6B3D), const Color(0xFFFFB347), const Color(0xFFFF3D3D)][i % 3]
+            : [const Color(0xFFFFD66B), const Color(0xFF8FE3A8), const Color(0xFFFFF3C4)][i % 3],
+        1.6 + _rnd.nextDouble() * 2.2,
+        o.burned ? 0 : 1,
+      ));
+    }
+  }
+
+  double _walkTime(int seatIndex) => (SceneLayout.entryX - SceneLayout.seatX(seatIndex)) / _walkSpeed;
 
   void _advance() {
     for (final o in _occupants.values) {
       final t = _now - o.phaseStart;
-      final seatX = SceneLayout.seatX(o.seat.index);
+      void next(_Phase p) {
+        o.phase = p;
+        o.phaseStart = _now;
+      }
+
       switch (o.phase) {
         case _Phase.entering:
-          if (t >= _walkMs(SceneLayout.entryX - seatX)) {
-            o.phase = _Phase.sitting;
-            o.phaseStart = _now;
-          }
+          if (t >= _walkTime(o.seat.index)) next(_Phase.sittingDown);
+        case _Phase.sittingDown:
+          if (t >= _sitDur) next(_Phase.sitting);
         case _Phase.standingUp:
-          if (t >= _standUpMs) {
-            o.phase = _Phase.walkingOut;
-            o.phaseStart = _now;
-          }
+          if (t >= _standDur) next(_Phase.walkingOut);
         case _Phase.cheering:
-          if (t >= _cheerMs) {
-            o.phase = _Phase.walkingOut;
-            o.phaseStart = _now;
-          }
+          if (t >= _cheerDur) next(_Phase.walkingOut);
         case _Phase.walkingOut:
-          if (t >= _walkMs(SceneLayout.entryX - seatX)) o.phase = _Phase.gone;
+          if (t >= _walkTime(o.seat.index)) o.phase = _Phase.gone;
         case _Phase.sitting:
         case _Phase.gone:
           break;
       }
     }
     _occupants.removeWhere((_, o) => o.phase == _Phase.gone);
+    _particles.removeWhere((p) => _now - p.born > p.life);
   }
 
-  ({double x, double top, AvatarPose pose, bool pageFlip}) _render(_Occupant o) {
+  ({double x, double top, CharacterPose pose, CharacterMood mood, double alpha}) _render(_Occupant o) {
     final i = o.seat.index;
+    final row = o.row;
     final seatX = SceneLayout.seatX(i);
     final sitTop = SceneLayout.sitTop(i);
-    final standTop = sitTop - SceneLayout.standLift;
+    final standTop = sitTop - SceneLayout.standLift(row);
     final t = _now - o.phaseStart;
-    final walkPose = (_now ~/ 160).isEven ? AvatarPose.walkA : AvatarPose.walkB;
-    final walkBob = (_now ~/ 160).isEven ? 0.0 : -2.0;
+    final walkT = _walkTime(i);
 
     switch (o.phase) {
       case _Phase.entering:
-        final p = (t / _walkMs(SceneLayout.entryX - seatX)).clamp(0.0, 1.0);
+        final p = Curves.easeOutCubic.transform((t / walkT).clamp(0.0, 1.0));
         return (
           x: SceneLayout.entryX + (seatX - SceneLayout.entryX) * p,
-          top: standTop + walkBob,
-          pose: walkPose,
-          pageFlip: false
+          top: standTop,
+          pose: CharacterPose.walking,
+          mood: CharacterMood.happy,
+          alpha: 1,
+        );
+      case _Phase.sittingDown:
+        final p = Curves.easeInOutCubic.transform((t / _sitDur).clamp(0.0, 1.0));
+        return (
+          x: seatX,
+          top: standTop + (sitTop - standTop) * p,
+          pose: p > 0.5 ? CharacterPose.sitting : CharacterPose.standing,
+          mood: CharacterMood.calm,
+          alpha: 1,
         );
       case _Phase.sitting:
-        // كل شخصية تقلب الصفحة بوقت مختلف
-        final flip = ((_now + i * 937) % 5000) < 350;
-        return (x: seatX, top: sitTop, pose: AvatarPose.sittingReading, pageFlip: flip);
+        return (x: seatX, top: sitTop, pose: CharacterPose.sitting, mood: CharacterMood.focused, alpha: 1);
       case _Phase.standingUp:
-        final p = (t / _standUpMs).clamp(0.0, 1.0);
+        final p = Curves.easeOutBack.transform((t / _standDur).clamp(0.0, 1.0));
         return (
           x: seatX,
-          top: sitTop - SceneLayout.standLift * p,
-          pose: AvatarPose.standing,
-          pageFlip: false
+          top: sitTop + (standTop - sitTop) * p,
+          pose: CharacterPose.standing,
+          mood: CharacterMood.sad,
+          alpha: 1,
         );
       case _Phase.cheering:
-        final jump = (sin(t / 1000 * pi * 4)).abs() * 10;
-        return (
-          x: seatX,
-          top: standTop - jump,
-          pose: (t ~/ 250).isEven ? AvatarPose.cheering : AvatarPose.standing,
-          pageFlip: false
-        );
+        final hop = (math.sin(t * math.pi * 3.2)).abs() * 10 * SceneLayout.scaleOf(row);
+        return (x: seatX, top: standTop - hop, pose: CharacterPose.cheering, mood: CharacterMood.happy, alpha: 1);
       case _Phase.walkingOut:
       case _Phase.gone:
-        final p = (t / _walkMs(SceneLayout.entryX - seatX)).clamp(0.0, 1.0);
+        final raw = (t / walkT).clamp(0.0, 1.0);
+        final p = Curves.easeInCubic.transform(raw);
         return (
           x: seatX + (SceneLayout.entryX - seatX) * p,
-          top: standTop + walkBob,
-          pose: walkPose,
-          pageFlip: false
+          top: standTop,
+          pose: CharacterPose.walking,
+          mood: o.burned ? CharacterMood.sad : CharacterMood.happy,
+          alpha: raw > 0.8 ? (1 - raw) / 0.2 : 1,
         );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final glow = 0.94 + 0.06 * math.sin(_now * 2.1);
     final children = <Widget>[
-      const Positioned.fill(child: CustomPaint(painter: _BackgroundPainter())),
+      const Positioned.fill(
+        child: RepaintBoundary(child: CustomPaint(painter: LibraryBackdropPainter())),
+      ),
     ];
     final tags = <Widget>[];
 
     for (var row = 0; row < SceneLayout.rows; row++) {
-      for (final o in _occupants.values.where((o) => SceneLayout.rowOf(o.seat.index) == row)) {
+      children.add(Positioned.fill(
+        child: RepaintBoundary(child: CustomPaint(painter: ChairsPainter(row))),
+      ));
+      final inRow = _occupants.values.where((o) => o.row == row).toList()
+        // اللي يمشي يمر ورا الجالسين
+        ..sort((a, b) {
+          final wa = a.phase == _Phase.entering || a.phase == _Phase.walkingOut ? 0 : 1;
+          final wb = b.phase == _Phase.entering || b.phase == _Phase.walkingOut ? 0 : 1;
+          return wa != wb ? wa.compareTo(wb) : a.seat.index.compareTo(b.seat.index);
+        });
+      for (final o in inRow) {
         final r = _render(o);
-        final w = PixelAvatarPainter.gridW * SceneLayout.px;
+        final w = SceneLayout.charWidth(row);
+        final h = SceneLayout.charHeight(row);
         children.add(Positioned(
           left: r.x - w / 2,
           top: r.top,
-          child: PixelAvatar(
-            avatar: o.seat.avatar,
-            pixelSize: SceneLayout.px,
-            pose: r.pose,
-            pageFlip: r.pageFlip,
+          width: w,
+          height: h,
+          child: Opacity(
+            opacity: r.alpha.clamp(0.0, 1.0),
+            child: CustomPaint(
+              painter: CharacterPainter(
+                avatar: o.seat.avatar,
+                pose: r.pose,
+                mood: r.mood,
+                time: _now,
+                seed: o.seat.index + o.seat.uid.hashCode % 7,
+              ),
+            ),
           ),
         ));
-        tags.add(_tagFor(o, r.x, r.top));
+        tags.add(_tagFor(o, r.x, r.top, r.alpha));
       }
-      children.add(Positioned(
-        left: 0,
-        top: SceneLayout.tableTop(row),
-        width: SceneLayout.width,
-        height: SceneLayout.tableHeight,
-        child: const CustomPaint(painter: _TablePainter()),
+      children.add(Positioned.fill(
+        child: CustomPaint(painter: TablePainter(row, lampGlow: glow)),
       ));
     }
 
     return SizedBox(
       width: SceneLayout.width,
       height: SceneLayout.height,
-      child: ClipRect(child: Stack(children: [...children, ...tags])),
+      child: ClipRect(
+        child: Stack(children: [
+          ...children,
+          Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: AmbientPainter(_now)))),
+          Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _ParticlesPainter(_particles, _now)))),
+          const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: VignettePainter()))),
+          ...tags,
+        ]),
+      ),
     );
   }
 
-  Widget _tagFor(_Occupant o, double x, double top) {
+  Widget _tagFor(_Occupant o, double x, double top, double alpha) {
     final isMe = o.seat.uid == widget.myUid;
+    final s = SceneLayout.scaleOf(o.row);
+    final exiting = o.phase == _Phase.standingUp || o.phase == _Phase.cheering || o.phase == _Phase.walkingOut;
     final String text;
     final Color bg;
-    if (o.phase == _Phase.standingUp || (o.phase == _Phase.walkingOut && o.burned)) {
+    Color fg = Colors.white;
+    if (exiting && o.burned) {
       text = '🔥 ${o.seat.name}';
-      bg = AppColors.fire;
-    } else if (o.phase == _Phase.cheering || o.phase == _Phase.walkingOut) {
+      bg = const Color(0xFFE5483A);
+    } else if (exiting) {
       text = '⭐ ${o.seat.name}';
-      bg = AppColors.success;
+      bg = const Color(0xFF3FA66B);
+    } else if (isMe) {
+      text = 'أنت';
+      bg = LibraryPalette.lamp;
+      fg = const Color(0xFF3A2414);
     } else {
-      text = isMe ? 'أنت' : o.seat.name;
-      bg = isMe ? AppColors.lamp : Colors.black.withValues(alpha: 0.55);
+      text = o.seat.name;
+      bg = const Color(0xFF15100D).withValues(alpha: 0.62);
     }
     return Positioned(
-      left: x - 45,
-      width: 90,
-      top: top - 15,
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(2)),
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 9,
-              height: 1.2,
-              fontWeight: FontWeight.w700,
-              color: isMe && bg == AppColors.lamp ? AppColors.woodDark : Colors.white,
+      left: x - 60,
+      width: 120,
+      top: top - 16 * s,
+      child: IgnorePointer(
+        child: Opacity(
+          opacity: alpha.clamp(0.0, 1.0),
+          child: Center(
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 7 * s, vertical: 1.5 * s),
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.white.withValues(alpha: isMe ? 0 : 0.10), width: 0.6),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 6, offset: const Offset(0, 2))],
+              ),
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 9.5 * s, height: 1.35, fontWeight: FontWeight.w600, color: fg),
+              ),
             ),
           ),
         ),
@@ -267,134 +361,63 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
   }
 }
 
-class _BackgroundPainter extends CustomPainter {
-  const _BackgroundPainter();
+class _ParticlesPainter extends CustomPainter {
+  _ParticlesPainter(this.particles, this.now);
+  final List<_Particle> particles;
+  final double now;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()..isAntiAlias = false;
-    void rect(double l, double t, double w, double h, Color c) {
-      p.color = c;
-      canvas.drawRect(Rect.fromLTWH(l, t, w, h), p);
-    }
-
-    const wallH = SceneLayout.wallHeight;
-    // الجدار
-    rect(0, 0, size.width, wallH, AppColors.wall);
-    for (double y = 0; y < wallH; y += 24) {
-      rect(0, y, size.width, 2, AppColors.wallDark);
-    }
-    rect(0, wallH - 10, size.width, 10, AppColors.woodDark);
-
-    // رفوف الكتب
-    final rnd = Random(7);
-    const bookColors = [
-      Color(0xFF8C3B2E), Color(0xFF2E5C8C), Color(0xFF3F7A4A), Color(0xFFC79A3A),
-      Color(0xFF6B4A8C), Color(0xFFB5583A), Color(0xFF2F6E6E), Color(0xFFE0D2A8),
-    ];
-    for (final shelf in const [(14.0, 128.0), (150.0, 128.0)]) {
-      final (sx, sw) = shelf;
-      rect(sx, 20, sw, wallH - 34, AppColors.woodDark);
-      rect(sx + 4, 24, sw - 8, wallH - 42, AppColors.wood);
-      for (var level = 0; level < 3; level++) {
-        final baseY = 24.0 + (level + 1) * ((wallH - 42) / 3);
-        rect(sx + 4, baseY - 4, sw - 8, 4, AppColors.woodDark);
-        var x = sx + 7;
-        while (x < sx + sw - 12) {
-          final bw = 5.0 + rnd.nextInt(4);
-          final bh = 20.0 + rnd.nextInt(10);
-          if (rnd.nextInt(9) == 0) {
-            x += bw; // فراغ
-            continue;
-          }
-          rect(x, baseY - 4 - bh, bw, bh, bookColors[rnd.nextInt(bookColors.length)]);
-          rect(x, baseY - 4 - bh + 4, bw, 2, Colors.black.withValues(alpha: 0.18));
-          x += bw + 1;
-        }
+    for (final p in particles) {
+      final t = now - p.born;
+      if (t < 0) continue;
+      final k = (t / p.life).clamp(0.0, 1.0);
+      final gravity = p.kind == 0 ? -18.0 : 80.0; // الجمر يطلع لفوق، النجوم تنزل
+      final pos = p.origin + p.velocity * t + Offset(math.sin(t * 6 + p.size) * 4, 0.5 * gravity * t * t);
+      final a = (1 - k) * (k < 0.1 ? k / 0.1 : 1);
+      if (p.kind == 0) {
+        canvas.drawCircle(
+            pos,
+            p.size * 2.4,
+            Paint()
+              ..blendMode = BlendMode.plus
+              ..color = p.color.withValues(alpha: 0.25 * a));
+        canvas.drawCircle(pos, p.size * (1 - k * 0.5), Paint()..color = p.color.withValues(alpha: a));
+      } else {
+        _star(canvas, pos, p.size * 1.4, t * 4, Paint()..color = p.color.withValues(alpha: a));
       }
-    }
-
-    // الباب (يمين)
-    rect(292, 54, 56, wallH - 64, AppColors.woodDark);
-    rect(298, 60, 44, wallH - 70, AppColors.woodLight);
-    rect(302, 66, 16, 40, AppColors.wood);
-    rect(322, 66, 16, 40, AppColors.wood);
-    rect(332, 112, 5, 5, AppColors.lamp);
-
-    // لمبات معلقة
-    for (final lx in const [78.0, 214.0]) {
-      rect(lx, 0, 2, 12, AppColors.woodDark);
-      rect(lx - 7, 12, 16, 6, AppColors.woodDark);
-      p.color = AppColors.lamp.withValues(alpha: 0.10);
-      canvas.drawCircle(Offset(lx + 1, 22), 34, p);
-      rect(lx - 3, 18, 8, 4, AppColors.lamp);
-    }
-
-    // الأرضية
-    rect(0, wallH, size.width, size.height - wallH, AppColors.floor);
-    for (double y = wallH + 20; y < size.height; y += 22) {
-      rect(0, y, size.width, 2, AppColors.floorDark);
-      final offset = ((y ~/ 22) % 2) * 45.0;
-      for (double x = offset; x < size.width; x += 90) {
-        rect(x, y - 20, 2, 20, AppColors.floorDark);
-      }
-    }
-
-    // ظهر الكراسي (ورا الشخصيات)
-    for (var i = 0; i < SceneLayout.seatCount; i++) {
-      final cx = SceneLayout.seatX(i);
-      final top = SceneLayout.tableTop(SceneLayout.rowOf(i)) - 36;
-      rect(cx - 17, top, 34, 36, AppColors.woodDark);
-      rect(cx - 13, top + 4, 26, 32, AppColors.woodLight);
-      rect(cx - 13, top + 12, 26, 3, AppColors.wood);
     }
   }
 
-  @override
-  bool shouldRepaint(_BackgroundPainter old) => false;
-}
-
-class _TablePainter extends CustomPainter {
-  const _TablePainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()..isAntiAlias = false;
-    void rect(double l, double t, double w, double h, Color c) {
-      p.color = c;
-      canvas.drawRect(Rect.fromLTWH(l, t, w, h), p);
+  void _star(Canvas canvas, Offset c, double r, double rot, Paint paint) {
+    final path = Path();
+    for (var i = 0; i < 10; i++) {
+      final rad = i.isEven ? r : r * 0.45;
+      final a = rot + i * math.pi / 5;
+      final p = c + Offset(math.cos(a) * rad, math.sin(a) * rad);
+      i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
     }
-
-    const l = SceneLayout.tableLeft;
-    const w = SceneLayout.tableRight - SceneLayout.tableLeft;
-    rect(l, 0, w, 8, AppColors.woodLight);
-    rect(l, 8, w, 18, AppColors.wood);
-    rect(l, 26, w, 3, AppColors.woodDark);
-    for (final lx in const [l + 6, l + w - 16]) {
-      rect(lx, 29, 10, size.height - 29, AppColors.woodDark);
-    }
-    // لمبات المكتب الخضراء على الأطراف
-    for (final lx in const [l + 4.0, l + w - 20]) {
-      rect(lx + 6, -10, 3, 10, const Color(0xFFC9A54A));
-      rect(lx, -16, 16, 7, const Color(0xFF2F7A4C));
-      rect(lx + 2, -9, 12, 1, AppColors.lamp);
-    }
+    canvas.drawPath(path..close(), paint);
   }
 
   @override
-  bool shouldRepaint(_TablePainter old) => false;
+  bool shouldRepaint(_ParticlesPainter old) => true;
 }
 
-/// معاينة ثابتة للمكتبة في الاختبارات أو الشاشات الأخرى.
-@visibleForTesting
+/// شخصيات وهمية للمعاينة والاختبارات.
 List<Seat> demoSeats() => List.generate(
-      5,
+      7,
       (i) => Seat(
-        index: i * 2,
+        index: [0, 2, 3, 5, 6, 8, 10][i],
         uid: 'u$i',
-        name: ['سارة', 'محمد', 'ريم', 'عبدالله', 'نورة'][i],
-        avatar: Avatar(skin: i, hair: i + 1, hairColor: i, outfit: i),
+        name: ['سارة', 'محمد', 'ريم', 'عبدالله', 'نورة', 'فهد', 'لمى'][i],
+        avatar: Avatar(
+          skin: [1, 3, 0, 2, 4, 2, 1][i],
+          hair: [5, 6, 1, 4, 3, 7, 2][i],
+          hairColor: [3, 0, 2, 5, 1, 0, 6][i],
+          outfit: [5, 4, 2, 6, 1, 4, 3][i],
+        ),
         sessionId: 's$i',
-        endsAt: DateTime.now().add(const Duration(minutes: 25)),
+        endsAt: DateTime(2026, 12, 10, 12),
       ),
     );

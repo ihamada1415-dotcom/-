@@ -6,7 +6,31 @@ import 'package:firebase_database/firebase_database.dart';
 /// لو انقطع النت أو انقفل التطبيق بالقوة، السيرفر يمسح الحضور تلقائيًا
 /// (onDisconnect)، وCloud Function تنتظر شوي: إذا ما رجع، تقوّم الشخصية
 /// من الكرسي وتحرق الجلسة.
-class PresenceService {
+abstract class PresenceGateway {
+  Future<void> enter({
+    required String uid,
+    required String roomId,
+    required int seatIndex,
+    required String sessionId,
+  });
+  Future<void> leave(String uid);
+}
+
+/// للنسخة التجريبية: ما فيه سيرفر.
+class NoopPresence implements PresenceGateway {
+  @override
+  Future<void> enter({
+    required String uid,
+    required String roomId,
+    required int seatIndex,
+    required String sessionId,
+  }) async {}
+
+  @override
+  Future<void> leave(String uid) async {}
+}
+
+class PresenceService implements PresenceGateway {
   PresenceService(this._db);
 
   final FirebaseDatabase _db;
@@ -14,6 +38,7 @@ class PresenceService {
 
   DatabaseReference _ref(String uid) => _db.ref('presence/$uid');
 
+  @override
   Future<void> enter({
     required String uid,
     required String roomId,
@@ -45,6 +70,7 @@ class PresenceService {
     });
   }
 
+  @override
   Future<void> leave(String uid) async {
     await _connectedSub?.cancel();
     _connectedSub = null;

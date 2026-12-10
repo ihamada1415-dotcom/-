@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,11 +10,14 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../providers.dart';
 import '../../theme.dart';
+import '../../ui/components.dart';
+import '../avatar/character_painter.dart';
 import '../rooms/room_models.dart';
 import '../rooms/room_repository.dart';
 import '../session/firebase_session_backend.dart';
 import '../session/lifecycle_guard.dart';
 import '../session/session_controller.dart';
+import 'library_backdrop.dart';
 import 'library_scene.dart';
 import 'scene_layout.dart';
 
@@ -26,6 +31,13 @@ class LibraryScreen extends ConsumerStatefulWidget {
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
+class _Toast {
+  _Toast(this.id, this.text, this.color);
+  final int id;
+  final String text;
+  final Color color;
+}
+
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   static const _durations = [10, 15, 25, 30, 45, 60, 90, 120];
 
@@ -36,6 +48,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   SessionController? _session;
   String? _mySessionId;
   bool _sawMySeat = false;
+  final _toasts = <_Toast>[];
+  var _toastId = 0;
 
   bool get _isPublic => widget.roomId == null;
 
@@ -64,15 +78,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     super.dispose();
   }
 
+  // ───────────── الجلسة ─────────────
   Future<void> _sitDown() async {
     final profile = ref.read(profileProvider).value;
     var roomId = _roomId;
     if (profile == null || roomId == null || _joining) return;
+    HapticFeedback.mediumImpact();
     setState(() => _joining = true);
 
     final rooms = ref.read(roomRepositoryProvider);
     final sessions = ref.read(sessionRepositoryProvider);
-    final presence = ref.read(presenceServiceProvider);
+    final presence = ref.read(presenceProvider);
     final duration = Duration(minutes: _minutes);
     final sessionId = sessions.newSessionId();
 
@@ -95,10 +111,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         }
       }
       try {
-        await sessions.create(
-            id: sessionId, uid: profile.uid, roomId: roomId, durationMin: _minutes);
-        await presence.enter(
-            uid: profile.uid, roomId: roomId, seatIndex: seatIndex, sessionId: sessionId);
+        await sessions.create(id: sessionId, uid: profile.uid, roomId: roomId, durationMin: _minutes);
+        await presence.enter(uid: profile.uid, roomId: roomId, seatIndex: seatIndex, sessionId: sessionId);
       } catch (_) {
         await rooms.freeSeat(roomId, seatIndex);
         rethrow;
@@ -125,8 +139,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('ما قدرنا نجلسك: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ما قدرنا نجلسك: $e')));
       }
     } finally {
       if (mounted) setState(() => _joining = false);
@@ -149,26 +162,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final s = _session;
     if (s == null) return;
     if (s.status == SessionStatus.burned) HapticFeedback.heavyImpact();
+    if (s.status == SessionStatus.completed) HapticFeedback.mediumImpact();
     if (mounted) setState(() {});
   }
 
-  Future<void> _confirmGiveUp() async {
+  Future<void> _confirmLeave() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('تبي تستسلم؟'),
-        content: const Text('شخصيتك بتقوم من الكرسي وتطلع من المكتبة، والكل بيشوفها 🔥'),
+        title: const Text('تبي تطلع من المكتبة؟'),
+        content: const Text('جلستك للحين شغّالة. لو طلعت، شخصيتك بتقوم من الكرسي قدام الكل وتنحسب روم محروق 🔥'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('أكمّل')),
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('أكمّل التركيز')),
           TextButton(
             onPressed: () => Navigator.pop(c, true),
             style: TextButton.styleFrom(foregroundColor: AppColors.fire),
-            child: const Text('استسلم'),
+            child: const Text('أطلع'),
           ),
         ],
       ),
     );
-    if (ok == true) _session?.giveUp();
+    if (ok == true) {
+      _session?.giveUp();
+    }
   }
 
   void _resetSession() {
@@ -177,11 +193,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     setState(() => _session = null);
   }
 
+  // ───────────── الإشعارات ─────────────
+  void _onSceneEvent(SceneEvent e) {
+    final uid = ref.read(uidProvider);
+    if (e.seat.uid == uid) return;
+    final (text, color) = switch (e.kind) {
+      SceneEventKind.joined => ('${e.seat.name} جلس يركز 📖', AppColors.amber),
+      SceneEventKind.burned => ('${e.seat.name} حرق الروم 🔥', AppColors.fire),
+      SceneEventKind.completed => ('${e.seat.name} خلّص جلسته ⭐', AppColors.success),
+    };
+    final toast = _Toast(_toastId++, text, color);
+    setState(() {
+      _toasts.insert(0, toast);
+      if (_toasts.length > 3) _toasts.removeLast();
+    });
+    Future<void>.delayed(const Duration(milliseconds: 3600), () {
+      if (mounted) setState(() => _toasts.remove(toast));
+    });
+  }
+
+  // ───────────── الواجهة ─────────────
   @override
   Widget build(BuildContext context) {
     final roomId = _roomId;
     final session = _session;
     final running = session?.isRunning ?? false;
+    final finished = session != null && !running;
 
     Widget body;
     if (_error != null) {
@@ -189,46 +226,83 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     } else if (roomId == null) {
       body = const Center(child: CircularProgressIndicator());
     } else {
-      final seats = ref.watch(seatsProvider(roomId)).value ?? const <Seat>[];
+      final seatsAsync = ref.watch(seatsProvider(roomId));
+      final seats = seatsAsync.value ?? const <Seat>[];
       _checkSeatStillMine(seats);
       final room = ref.watch(roomProvider(roomId)).value;
-      body = Column(
-        children: [
-          _TopBar(
-            title: room?.name ?? 'المكتبة',
-            code: room?.code,
-            count: seats.length,
-            session: session,
-            onBack: running ? _confirmGiveUp : () => context.pop(),
-          ),
+      final mySeat = seats.where((s) => s.sessionId == _mySessionId).firstOrNull;
+
+      body = Stack(children: [
+        Column(children: [
           Expanded(
-            child: FittedBox(
-              fit: BoxFit.contain,
-              child: LibraryScene(seats: seats, myUid: ref.watch(uidProvider)),
+            child: ClipRect(
+              child: DecoratedBox(
+                decoration: const BoxDecoration(color: LibraryPalette.wallTop),
+                child: SizedBox.expand(
+                  child: FittedBox(
+                    fit: BoxFit.fitWidth,
+                    alignment: Alignment.bottomCenter,
+                    child: LibraryScene(
+                      seats: seats,
+                      myUid: ref.watch(uidProvider),
+                      onEvent: _onSceneEvent,
+                      ready: seatsAsync.hasValue,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
           _BottomPanel(
             session: session,
             minutes: _minutes,
-            durations: _durations,
+            durations: [if (ref.watch(isDemoProvider)) 1, ..._durations],
             joining: _joining,
             full: seats.length >= SceneLayout.seatCount && !_isPublic,
+            seatNumber: mySeat == null ? null : mySeat.index + 1,
             onMinutes: (m) => setState(() => _minutes = m),
             onSit: _sitDown,
-            onGiveUp: _confirmGiveUp,
-            onAgain: _resetSession,
-            onHome: () => context.go('/'),
+            onGiveUp: () => _session?.giveUp(),
           ),
-        ],
-      );
+        ]),
+        // الشريط العلوي
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+            child: Column(children: [
+              _TopBar(
+                title: room?.name ?? 'المكتبة',
+                code: room?.code,
+                count: seats.length,
+                onBack: running ? _confirmLeave : () => context.pop(),
+              ),
+              const SizedBox(height: 10),
+              for (final t in _toasts)
+                Padding(
+                  key: ValueKey(t.id),
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: FadeSlideIn(offset: -10, child: _ToastChip(toast: t)),
+                ),
+            ]),
+          ),
+        ),
+        if (finished)
+          Positioned.fill(
+            child: _ResultOverlay(
+              session: session,
+              onAgain: _resetSession,
+              onHome: () => context.go('/'),
+            ),
+          ),
+      ]);
     }
 
     final scaffold = PopScope(
       canPop: !running,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && running) _confirmGiveUp();
+        if (!didPop && running) _confirmLeave();
       },
-      child: Scaffold(body: SafeArea(child: body)),
+      child: Scaffold(backgroundColor: AppColors.bg, body: body),
     );
 
     return session == null ? scaffold : LifecycleGuard(controller: session, child: scaffold);
@@ -236,86 +310,95 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({
-    required this.title,
-    required this.code,
-    required this.count,
-    required this.session,
-    required this.onBack,
-  });
+  const _TopBar({required this.title, required this.code, required this.count, required this.onBack});
 
   final String title;
   final String? code;
   final int count;
-  final SessionController? session;
   final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
-    final s = session;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
-      child: Row(
-        children: [
-          IconButton(onPressed: onBack, icon: const Icon(Icons.arrow_back)),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+    return Row(children: [
+      GlassIconButton(icon: Icons.arrow_forward_rounded, tooltip: 'رجوع', onTap: onBack),
+      const SizedBox(width: 10),
+      Expanded(
+        child: GlassCard(
+          radius: 22,
+          blur: 14,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          tint: Colors.black,
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontFamily: appFont, fontWeight: FontWeight.w700, fontSize: 15)),
                 Text(
-                  [
-                    '$count/${SceneLayout.seatCount} يركزون',
-                    if (code != null) 'الكود: $code',
-                  ].join('  ·  '),
-                  style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.65)),
+                  code == null ? '$count يركزون الحين' : '$count يركزون · الكود $code',
+                  style: const TextStyle(fontFamily: appFont, fontSize: 12, color: AppColors.textSecondary),
                 ),
-              ],
+              ]),
             ),
-          ),
-          if (code != null)
-            IconButton(
-              tooltip: 'نسخ الكود',
-              icon: const Icon(Icons.copy, size: 20),
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: code!));
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text('انسخ الكود وأرسله لأصحابك')));
-              },
-            ),
-          if (s != null && s.isRunning) _Countdown(remaining: s.remaining),
-        ],
+            if (code != null)
+              Semantics(
+                button: true,
+                label: 'نسخ كود الغرفة',
+                child: Pressable(
+                  onTap: () {
+                    Clipboard.setData(ClipboardData(text: code!));
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('انسخ الكود $code — أرسله لأصحابك')));
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.amber.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.ios_share_rounded, size: 15, color: AppColors.amber),
+                      SizedBox(width: 4),
+                      Text('شارك',
+                          style: TextStyle(
+                              fontFamily: appFont, fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.amber)),
+                    ]),
+                  ),
+                ),
+              ),
+          ]),
+        ),
       ),
-    );
+    ]);
   }
 }
 
-class _Countdown extends StatelessWidget {
-  const _Countdown({required this.remaining});
-  final Duration remaining;
+class _ToastChip extends StatelessWidget {
+  const _ToastChip({required this.toast});
+  final _Toast toast;
 
   @override
-  Widget build(BuildContext context) {
-    final m = remaining.inMinutes.toString().padLeft(2, '0');
-    final s = (remaining.inSeconds % 60).toString().padLeft(2, '0');
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: AppColors.woodDark,
-        border: Border.all(color: AppColors.lamp, width: 2),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        '$m:$s',
-        style: const TextStyle(
-          fontSize: 22,
-          fontWeight: FontWeight.w800,
-          color: AppColors.lamp,
-          fontFeatures: [FontFeature.tabularFigures()],
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: toast.color.withValues(alpha: 0.45)),
+              ),
+              child: Text(toast.text,
+                  style: const TextStyle(
+                      fontFamily: appFont, fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.text)),
+            ),
+          ),
         ),
-      ),
-    );
-  }
+      );
 }
 
 class _BottomPanel extends StatelessWidget {
@@ -325,11 +408,10 @@ class _BottomPanel extends StatelessWidget {
     required this.durations,
     required this.joining,
     required this.full,
+    required this.seatNumber,
     required this.onMinutes,
     required this.onSit,
     required this.onGiveUp,
-    required this.onAgain,
-    required this.onHome,
   });
 
   final SessionController? session;
@@ -337,104 +419,330 @@ class _BottomPanel extends StatelessWidget {
   final List<int> durations;
   final bool joining;
   final bool full;
+  final int? seatNumber;
   final ValueChanged<int> onMinutes;
   final VoidCallback onSit;
   final VoidCallback onGiveUp;
-  final VoidCallback onAgain;
-  final VoidCallback onHome;
 
   @override
   Widget build(BuildContext context) {
     final s = session;
+    final t = Theme.of(context).textTheme;
     final Widget content;
 
-    if (s == null) {
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text('كم دقيقة بتركز؟', style: TextStyle(fontWeight: FontWeight.w600)),
-          const SizedBox(height: 10),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final d in durations)
-                ChoiceChip(
-                  label: Text('$d د'),
-                  selected: d == minutes,
-                  onSelected: (_) => onMinutes(d),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          FilledButton(
-            onPressed: joining || full ? null : onSit,
-            child: Text(full ? 'المكتبة ممتلئة' : (joining ? 'قاعد تجلس...' : 'اجلس وابدأ التركيز')),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'إذا طلعت من التطبيق أو استسلمت، شخصيتك بتقوم من الكرسي 🔥',
-            textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, color: Colors.white.withValues(alpha: 0.6)),
-          ),
-        ],
-      );
-    } else if (s.isRunning) {
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'لا تطلع من التطبيق! قفل الشاشة عادي 🔒',
-            style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.7)),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton(onPressed: onGiveUp, child: const Text('استسلام')),
-        ],
-      );
+    if (s != null && s.isRunning) {
+      content = Row(key: const ValueKey('running'), children: [
+        _RingTimer(remaining: s.remaining, total: s.duration, size: 116),
+        const SizedBox(width: 18),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            Text(seatNumber == null ? 'جالس تركز 📖' : 'جالس على الكرسي $seatNumber 📖', style: t.titleMedium),
+            const SizedBox(height: 4),
+            Text('قفل الشاشة عادي 🔒\nبس لا تطلع من التطبيق', style: t.bodySmall),
+            const SizedBox(height: 12),
+            HoldToConfirmButton(label: 'اضغط مطوّل للاستسلام', onConfirmed: onGiveUp),
+          ]),
+        ),
+      ]);
     } else {
-      final burned = s.status == SessionStatus.burned;
-      final mins = s.duration.inMinutes;
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            burned ? '🔥 حرقت الروم!' : '⭐ أحسنت!',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: burned ? AppColors.fire : AppColors.success,
+      content = Column(key: const ValueKey('idle'), crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Text('كم دقيقة بتركز؟', style: t.titleMedium),
+          const Spacer(),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+            child: Text(
+              minutes == 1 ? 'دقيقة تجربة' : '$minutes دقيقة',
+              key: ValueKey(minutes),
+              style: const TextStyle(fontFamily: appFont, fontWeight: FontWeight.w700, color: AppColors.amber),
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            burned
-                ? (s.burnReason == BurnReason.leftApp
-                    ? 'طلعت من التطبيق، وشخصيتك قامت من الكرسي.'
-                    : 'استسلمت، وشخصيتك قامت من الكرسي.')
-                : 'ركزت $mins دقيقة وكسبت $mins عملة 🪙',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(child: OutlinedButton(onPressed: onHome, child: const Text('الرئيسية'))),
-              const SizedBox(width: 10),
-              Expanded(child: FilledButton(onPressed: onAgain, child: const Text('جلسة ثانية'))),
-            ],
-          ),
-        ],
-      );
+        ]),
+        const SizedBox(height: 12),
+        _DurationPicker(values: durations, selected: minutes, onChanged: onMinutes),
+        const SizedBox(height: 16),
+        PrimaryButton(
+          label: full ? 'الغرفة ممتلئة' : 'اجلس وابدأ التركيز',
+          icon: full ? null : Icons.chair_rounded,
+          loading: joining,
+          onPressed: full ? null : onSit,
+        ),
+      ]);
     }
 
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: const BoxDecoration(
-        color: Color(0xFF1E2530),
-        border: Border(top: BorderSide(color: AppColors.woodDark, width: 3)),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        border: Border(top: BorderSide(color: AppColors.amber.withValues(alpha: 0.18))),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 30, offset: const Offset(0, -6))],
       ),
-      child: content,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            child: AnimatedSwitcher(duration: const Duration(milliseconds: 280), child: content),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DurationPicker extends StatelessWidget {
+  const _DurationPicker({required this.values, required this.selected, required this.onChanged});
+  final List<int> values;
+  final int selected;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 64,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: values.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final v = values[i];
+          final sel = v == selected;
+          return Semantics(
+            selected: sel,
+            button: true,
+            label: v == 1 ? 'دقيقة تجربة' : '$v دقيقة',
+            child: Pressable(
+              onTap: () => onChanged(v),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                width: 62,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: sel
+                      ? const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [AppColors.amberLight, AppColors.amberDeep],
+                        )
+                      : null,
+                  color: sel ? null : Colors.white.withValues(alpha: 0.05),
+                  border: Border.all(color: sel ? Colors.transparent : AppColors.outline),
+                  boxShadow: sel
+                      ? [BoxShadow(color: AppColors.amber.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 4))]
+                      : null,
+                ),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Text('$v',
+                      style: TextStyle(
+                        fontFamily: appFont,
+                        fontSize: 21,
+                        height: 1.1,
+                        fontWeight: FontWeight.w700,
+                        color: sel ? AppColors.onAmber : AppColors.text,
+                      )),
+                  Text(v == 1 ? 'تجربة' : 'دقيقة',
+                      style: TextStyle(
+                        fontFamily: appFont,
+                        fontSize: 10.5,
+                        color: sel ? AppColors.onAmber.withValues(alpha: 0.75) : AppColors.textTertiary,
+                      )),
+                ]),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _RingTimer extends StatelessWidget {
+  const _RingTimer({required this.remaining, required this.total, this.size = 120});
+  final Duration remaining;
+  final Duration total;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = remaining.inMinutes.toString().padLeft(2, '0');
+    final s = (remaining.inSeconds % 60).toString().padLeft(2, '0');
+    final progress = total.inSeconds == 0 ? 0.0 : 1 - remaining.inSeconds / total.inSeconds;
+    return Semantics(
+      label: 'باقي $m دقيقة و $s ثانية',
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: progress),
+          duration: const Duration(milliseconds: 900),
+          builder: (_, p, _) => CustomPaint(
+            painter: _RingPainter(p),
+            child: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text('$m:$s',
+                      style: const TextStyle(
+                        fontFamily: appFont,
+                        fontSize: 27,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.text,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      )),
+                ),
+                const Text('باقي', style: TextStyle(fontFamily: appFont, fontSize: 11.5, color: AppColors.textTertiary)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.progress);
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 9.0;
+    final rect = Offset.zero & size;
+    final r = rect.deflate(stroke / 2 + 2);
+    canvas.drawArc(r, 0, math.pi * 2, false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = Colors.white.withValues(alpha: 0.07));
+    // المتبقي يقصر مع الوقت
+    final sweep = math.pi * 2 * (1 - progress).clamp(0.0, 1.0);
+    if (sweep <= 0) return;
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..shader = SweepGradient(
+        startAngle: -math.pi / 2,
+        endAngle: -math.pi / 2 + math.pi * 2,
+        colors: const [AppColors.amberDeep, AppColors.amberLight, AppColors.amberDeep],
+        transform: const GradientRotation(-math.pi / 2),
+      ).createShader(rect);
+    canvas.drawArc(r, -math.pi / 2, sweep, false,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke + 8
+          ..strokeCap = StrokeCap.round
+          ..color = AppColors.amber.withValues(alpha: 0.12)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    canvas.drawArc(r, -math.pi / 2, sweep, false, paint);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter old) => old.progress != progress;
+}
+
+/// بطاقة النتيجة: نجاح ⭐ أو روم محروق 🔥.
+class _ResultOverlay extends ConsumerWidget {
+  const _ResultOverlay({required this.session, required this.onAgain, required this.onHome});
+  final SessionController session;
+  final VoidCallback onAgain;
+  final VoidCallback onHome;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final burned = session.status == SessionStatus.burned;
+    final mins = session.duration.inMinutes;
+    final profile = ref.watch(profileProvider).value;
+    final accent = burned ? AppColors.fire : AppColors.success;
+    final t = Theme.of(context).textTheme;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      builder: (_, v, child) => BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 10 * v, sigmaY: 10 * v),
+        child: ColoredBox(color: Colors.black.withValues(alpha: 0.5 * v), child: Opacity(opacity: v, child: child)),
+      ),
+      child: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(22),
+            child: GlassCard(
+              padding: const EdgeInsets.fromLTRB(24, 26, 24, 22),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.4, end: 1),
+                  duration: const Duration(milliseconds: 700),
+                  curve: Curves.elasticOut,
+                  builder: (_, s, child) => Transform.scale(scale: s, child: child),
+                  child: Center(
+                    child: Container(
+                      width: 132,
+                      height: 132,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(colors: [accent.withValues(alpha: 0.35), accent.withValues(alpha: 0)]),
+                      ),
+                      child: profile == null
+                          ? Center(child: Text(burned ? '🔥' : '⭐', style: const TextStyle(fontSize: 56)))
+                          : Stack(alignment: Alignment.center, children: [
+                              Positioned(
+                                top: 4,
+                                child: Character(
+                                  avatar: profile.avatar,
+                                  width: 82,
+                                  pose: burned ? CharacterPose.standing : CharacterPose.cheering,
+                                  mood: burned ? CharacterMood.sad : CharacterMood.happy,
+                                ),
+                              ),
+                              PositionedDirectional(
+                                bottom: 6,
+                                end: 8,
+                                child: Text(burned ? '🔥' : '⭐', style: const TextStyle(fontSize: 34)),
+                              ),
+                            ]),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(burned ? 'حرقت الروم!' : 'كفو! خلّصت جلستك',
+                    style: t.headlineSmall?.copyWith(color: accent), textAlign: TextAlign.center),
+                const SizedBox(height: 6),
+                Text(
+                  burned
+                      ? (session.burnReason == BurnReason.leftApp
+                          ? 'طلعت من التطبيق، وشخصيتك قامت من الكرسي قدام الكل.'
+                          : 'استسلمت، وشخصيتك قامت من الكرسي.')
+                      : 'ركزت $mins ${mins == 1 ? 'دقيقة' : 'دقيقة'} بدون ما تطلع. شخصيتك احتفلت قدام الكل 🎉',
+                  style: t.bodyMedium,
+                  textAlign: TextAlign.center,
+                ),
+                if (!burned) ...[
+                  const SizedBox(height: 16),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    InfoPill(icon: '🪙', text: '+$mins عملة'),
+                    const SizedBox(width: 8),
+                    InfoPill(icon: '⏱️', text: '$mins د', color: AppColors.success),
+                  ]),
+                ],
+                const SizedBox(height: 22),
+                PrimaryButton(
+                  label: burned ? 'جرّب مرة ثانية' : 'جلسة ثانية',
+                  icon: Icons.refresh_rounded,
+                  onPressed: onAgain,
+                ),
+                const SizedBox(height: 10),
+                GhostButton(label: 'الرئيسية', onPressed: onHome),
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

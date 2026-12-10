@@ -1,6 +1,6 @@
 # المكتبة 📚 — ركّز مع غيرك
 
-تطبيق تركيز بفكرة Forest، لكن بدل الشجرة يكون لك **شخصية بكسل** تجلس على كرسي في **مكتبة مشتركة** جنب شخصيات الناس الثانيين، وتشوفون بعض بشكل مباشر.
+تطبيق تركيز بفكرة Forest، لكن بدل الشجرة يكون لك **شخصية مرسومة** (فيكتور ناعم، بدون بكسلات) تجلس على كرسي في **مكتبة مشتركة** جنب شخصيات الناس الثانيين، وتشوفون بعض بشكل مباشر.
 
 - **اجلس وابدأ**: تختار المدة، وشخصيتك تمشي للمكتبة وتجلس تقرأ.
 - **حرق الروم 🔥**: إذا طلعت من التطبيق (أكثر من 5 ثواني) أو ضغطت «استسلام»، شخصيتك تقوم من الكرسي وتطلع من المكتبة قدام الكل، والجلسة تنحسب محروقة.
@@ -10,7 +10,11 @@
 - **المكتبة العامة**: 12 كرسي، وإذا امتلأت تنفتح مكتبة ثانية تلقائيًا.
 - **غرف خاصة**: تسوي غرفة وتعطي الكود (6 خانات) لأصحابك.
 
-![المكتبة](docs/screenshots/library_burned.png)
+| الرئيسية | المكتبة | أثناء الجلسة | حرقت الروم |
+|---|---|---|---|
+| ![](docs/screenshots/screen_home.png) | ![](docs/screenshots/screen_library.png) | ![](docs/screenshots/screen_session.png) | ![](docs/screenshots/screen_burned.png) |
+
+**الشكل:** شخصيات مرسومة بالكود (`CharacterPainter`): رمش، تقليب صفحات، تعابير، مشي، واحتفال. ومعها خيارات تخصيص: غترة، شماغ، حجاب، ثوب، عباية وغيرها. المكتبة مرسومة بطبقات: نافذة ليلية، رفوف، لمبات معلّقة بإضاءة، غبار طاير، وجمر أو نجوم لما أحد يحرق أو ينجح. الواجهة زجاجية داكنة بخط IBM Plex Sans Arabic، ومعها اهتزاز خفيف عند اللمس، وزر استسلام بالضغط المطوّل عشان ما تحرق بالغلط.
 
 ## التقنيات
 Flutter (Riverpod، go_router، CustomPainter) و Firebase (Auth مجهول، Firestore، Realtime Database للحضور، Cloud Functions).
@@ -38,6 +42,13 @@ firebase deploy --only firestore,database,functions
 flutter run
 ```
 
+### نسخة تجريبية بدون Firebase إطلاقًا
+```bash
+flutter run -t lib/main_demo.dart          # على الجوال
+flutter build web -t lib/main_demo.dart    # نسخة ويب
+```
+قاعدة بيانات وهمية بالذاكرة، فيها شخصيات تدخل وتحرق وتنجح من نفسها، وفيها مدة «1 دقيقة» للتجربة السريعة.
+
 ### التجربة محليًا بدون مشروع حقيقي (Emulator)
 ```bash
 firebase emulators:start
@@ -47,7 +58,8 @@ flutter run --dart-define=USE_EMULATOR=true --dart-define=EMULATOR_HOST=10.0.2.2
 
 ## الاختبارات
 ```bash
-flutter test                      # منطق الجلسة + الكراسي + مشهد المكتبة
+flutter test                      # منطق الجلسة + الكراسي + مشهد المكتبة + لقطات الشاشات
+SCREENSHOT_DIR=$PWD/docs/screenshots flutter test test/visual   # يحدّث الصور
 cd rules-test && npm install && npm test   # قواعد الأمان على Emulator
 ```
 
@@ -59,7 +71,11 @@ cd rules-test && npm install && npm test   # قواعد الأمان على Emul
 | `android/.../MainActivity.kt`، `ios/Runner/ScreenStateChannel.swift` | يكشف قفل الشاشة |
 | `lib/features/rooms/room_repository.dart` | حجز الكرسي (transaction)، والمكتبات العامة والغرف الخاصة |
 | `lib/features/library/library_scene.dart` | رسم المكتبة وأنيميشن الدخول والجلوس والقيام |
-| `lib/features/avatar/` | الشخصية ومحرر التخصيص (بشرة، شعر، غترة، حجاب، ثوب، عباية...) |
+| `lib/features/avatar/character_painter.dart` | رسم الشخصية (وضعيات وتعابير) |
+| `lib/features/avatar/avatar_editor.dart` | محرر التخصيص (بشرة، شعر، غترة، حجاب، ثوب، عباية...) |
+| `lib/features/library/library_backdrop.dart` | خلفية المكتبة والطاولات والإضاءة |
+| `lib/ui/components.dart`، `lib/theme.dart` | نظام التصميم: بطاقات زجاجية، أزرار، ألوان، خط |
+| `lib/demo/`، `lib/main_demo.dart` | النسخة التجريبية (بوتات + قاعدة بيانات وهمية) |
 | `lib/features/presence/presence_service.dart` | الحضور مع onDisconnect |
 | `functions/src/index.ts` | حرق الجلسة عند الانقطاع، والعملات، وتنظيف الكراسي |
 | `firestore.rules` | تمنع الغش: ما تقدر تعطي نفسك عملات أو تنجح قبل الوقت |
