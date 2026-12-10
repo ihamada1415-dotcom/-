@@ -189,7 +189,7 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
     _particles.removeWhere((p) => _now - p.born > p.life);
   }
 
-  ({double x, double top, CharacterPose pose, CharacterMood mood, double alpha}) _render(_Occupant o) {
+  ({double x, double top, CharacterPose pose, CharacterMood mood, double alpha, double sit}) _render(_Occupant o) {
     final i = o.seat.index;
     final row = o.row;
     final seatX = SceneLayout.seatX(i);
@@ -207,18 +207,20 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
           pose: CharacterPose.walking,
           mood: CharacterMood.happy,
           alpha: 1,
+          sit: 0,
         );
       case _Phase.sittingDown:
         final p = Curves.easeInOutCubic.transform((t / _sitDur).clamp(0.0, 1.0));
         return (
           x: seatX,
           top: standTop + (sitTop - standTop) * p,
-          pose: p > 0.5 ? CharacterPose.sitting : CharacterPose.standing,
+          pose: p >= 1 ? CharacterPose.sitting : CharacterPose.standing,
           mood: CharacterMood.calm,
           alpha: 1,
+          sit: p,
         );
       case _Phase.sitting:
-        return (x: seatX, top: sitTop, pose: CharacterPose.sitting, mood: CharacterMood.focused, alpha: 1);
+        return (x: seatX, top: sitTop, pose: CharacterPose.sitting, mood: CharacterMood.focused, alpha: 1, sit: 1);
       case _Phase.standingUp:
         final p = Curves.easeOutBack.transform((t / _standDur).clamp(0.0, 1.0));
         return (
@@ -227,10 +229,11 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
           pose: CharacterPose.standing,
           mood: CharacterMood.sad,
           alpha: 1,
+          sit: (1 - p).clamp(0.0, 1.0),
         );
       case _Phase.cheering:
         final hop = (math.sin(t * math.pi * 3.2)).abs() * 10 * SceneLayout.scaleOf(row);
-        return (x: seatX, top: standTop - hop, pose: CharacterPose.cheering, mood: CharacterMood.happy, alpha: 1);
+        return (x: seatX, top: standTop - hop, pose: CharacterPose.cheering, mood: CharacterMood.happy, alpha: 1, sit: 0);
       case _Phase.walkingOut:
       case _Phase.gone:
         final raw = (t / walkT).clamp(0.0, 1.0);
@@ -241,6 +244,7 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
           pose: CharacterPose.walking,
           mood: o.burned ? CharacterMood.sad : CharacterMood.happy,
           alpha: raw > 0.8 ? (1 - raw) / 0.2 : 1,
+          sit: 0,
         );
     }
   }
@@ -287,12 +291,14 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
                 mood: r.mood,
                 time: _now,
                 seed: o.seat.index + o.seat.uid.hashCode % 7,
+                sit: r.sit,
                 clipBottom: r.pose == CharacterPose.sitting ? null : SceneLayout.clipLineFor(row, r.top),
               ),
             ),
           ),
         ));
-        tags.add(_tagFor(o, r.x, r.top, r.alpha));
+        // الاسم فوق الراس: الجالس راسه أنزل
+        tags.add(_tagFor(o, r.x, r.top + h * (CharacterPainter.seatedDrop * r.sit) / 150, r.alpha));
       }
       children.add(Positioned.fill(
         child: CustomPaint(painter: DeskLampsPainter(row, glow: glow)),

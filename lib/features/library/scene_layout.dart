@@ -5,7 +5,7 @@ import 'dart:ui';
 class SceneLayout {
   static const width = 390.0;
   static const height = 660.0;
-  static const wallHeight = 318.0;
+  static const wallHeight = 340.0;
 
   static const rows = 2;
   static const seatsPerRow = 6;

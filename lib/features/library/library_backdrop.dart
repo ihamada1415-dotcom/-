@@ -7,7 +7,7 @@ import 'scene_layout.dart';
 
 /// ألوان المكتبة الليلية.
 class LibraryPalette {
-  static const wallTop = Color(0xFF231B22);
+  static const wallTop = Color(0xFF1E120C);
   static const wallBottom = Color(0xFF35262A);
   static const woodDeep = Color(0xFF2E1D15);
   static const wood = Color(0xFF5A3A27);
@@ -22,15 +22,18 @@ class LibraryPalette {
   static const brass = Color(0xFFC99A4B);
 }
 
-/// الخلفية الثابتة: الجدار، الشباك، الرفوف، الأرضية، السجادة.
-/// تنرسم مرة وحدة (RepaintBoundary) عشان الأداء.
+/// الخلفية الثابتة: مكتبة كلاسيكية بخشب داكن، رفوف كتب مجلّدة، شباك مقوّس،
+/// سلّم، أرضية خشب مصقولة، وسجادة فارسية. تنرسم مرة وحدة (RepaintBoundary).
 class LibraryBackdropPainter extends CustomPainter {
   const LibraryBackdropPainter();
 
-  static const _bookColors = [
-    Color(0xFF8C3B2E), Color(0xFF2E5C8C), Color(0xFF3F7A4A), Color(0xFFC79A3A),
-    Color(0xFF6B4A8C), Color(0xFFB5583A), Color(0xFF2F6E6E), Color(0xFFD9CBA3),
-    Color(0xFF4A3B6B), Color(0xFF9E3D4F), Color(0xFF5C7A3A),
+  /// مكان الشباك (يستخدمه رسام النجوم).
+  static const window = Rect.fromLTWH(140, 46, 110, 214);
+
+  static const _leathers = [
+    Color(0xFF5C1F1C), Color(0xFF1F3B2D), Color(0xFF1E2A44), Color(0xFF8A6038), Color(0xFF6E3B1E),
+    Color(0xFF221A17), Color(0xFFB9A272), Color(0xFF4A1622), Color(0xFF4B4A2A), Color(0xFF7A2A22),
+    Color(0xFF2C3E3A), Color(0xFF5A4630),
   ];
 
   @override
@@ -38,338 +41,430 @@ class LibraryBackdropPainter extends CustomPainter {
     final w = size.width;
     const wallH = SceneLayout.wallHeight;
 
-    // ── الجدار ──
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, w, wallH),
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [LibraryPalette.wallTop, LibraryPalette.wallBottom],
-        ).createShader(Rect.fromLTWH(0, 0, w, wallH)),
-    );
+    // ── الجدار: ألواح جوز داكن ──
+    final wall = Rect.fromLTWH(0, 0, w, wallH);
+    canvas.drawRect(wall, _vGrad(wall, [const Color(0xFF1E120C), const Color(0xFF2B1A11), const Color(0xFF22140D)]));
 
-    _window(canvas, Rect.fromLTWH(w / 2 - 58, 34, 116, 196));
-    _shelf(canvas, const Rect.fromLTWH(12, 26, 120, 236), 1);
-    _shelf(canvas, Rect.fromLTWH(w - 132, 26, 120, 236), 2);
+    _window(canvas, window);
+    _bookcase(canvas, Rect.fromLTWH(0, 16, 128, wallH - 62), 11);
+    _bookcase(canvas, Rect.fromLTWH(w - 128, 16, 128, wallH - 62), 23);
+    for (final x in [128.0, w - 140]) {
+      _pilaster(canvas, Rect.fromLTWH(x, 16, 12, wallH - 62));
+    }
+    _ladder(canvas, w);
 
-    // ── الخشب السفلي للجدار (wainscot) ──
-    final wains = Rect.fromLTWH(0, wallH - 58, w, 58);
-    canvas.drawRect(
-      wains,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [LibraryPalette.wood, LibraryPalette.woodDeep],
-        ).createShader(wains),
-    );
-    canvas.drawRect(Rect.fromLTWH(0, wallH - 60, w, 4), Paint()..color = LibraryPalette.woodLight);
-    for (var i = 0; i < 6; i++) {
-      final pw = (w - 28) / 6;
-      final r = RRect.fromRectAndRadius(
-          Rect.fromLTWH(14 + i * pw + 4, wallH - 48, pw - 8, 36), const Radius.circular(3));
-      canvas.drawRRect(r, Paint()..color = Colors.black.withValues(alpha: 0.16));
-      canvas.drawRRect(
-          r.shift(const Offset(0, 1)),
-          Paint()
-            ..color = Colors.white.withValues(alpha: 0.04)
-            ..style = PaintingStyle.stroke);
+    // كرنيش السقف
+    final crown = Rect.fromLTWH(0, 0, w, 16);
+    canvas.drawRect(crown, _vGrad(crown, [const Color(0xFF120A06), const Color(0xFF4A2A18), const Color(0xFF2A160C)]));
+    for (var x = 2.0; x < w; x += 6) {
+      canvas.drawRect(Rect.fromLTWH(x, 9, 3, 4), Paint()..color = const Color(0xFF5C3620));
+    }
+    canvas.drawLine(const Offset(0, 15.5), Offset(w, 15.5), Paint()..color = const Color(0xFFB07A4A).withValues(alpha: 0.35));
+
+    // ── خزائن تحت (wainscot) ──
+    final wains = Rect.fromLTWH(0, wallH - 46, w, 46);
+    canvas.drawRect(wains, _vGrad(wains, [const Color(0xFF3A2114), const Color(0xFF1E0F08)]));
+    final ledge = Rect.fromLTWH(0, wallH - 50, w, 6);
+    canvas.drawRect(ledge, _vGrad(ledge, [const Color(0xFF8C5A36), const Color(0xFF3E2214)]));
+    const n = 7;
+    final pw = (w - 16) / n;
+    for (var i = 0; i < n; i++) {
+      final r = Rect.fromLTWH(8 + i * pw + 4, wallH - 38, pw - 8, 30);
+      canvas.drawRect(r, _vGrad(r, [const Color(0xFF2A160C), const Color(0xFF452614)]));
+      final inner = r.deflate(4);
+      canvas.drawRect(inner, _vGrad(inner, [const Color(0xFF4A2A18), const Color(0xFF33190D)]));
+      canvas.drawLine(r.topLeft, r.topRight, Paint()..color = Colors.black.withValues(alpha: 0.6));
+      canvas.drawLine(r.bottomLeft, r.bottomRight, Paint()..color = const Color(0xFFB07A4A).withValues(alpha: 0.3));
     }
 
-    // ── الأرضية ──
+    // ── الأرضية: ألواح مصقولة بمنظور ──
     final floor = Rect.fromLTWH(0, wallH, w, size.height - wallH);
-    canvas.drawRect(
-      floor,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [LibraryPalette.floorFar, LibraryPalette.floorNear],
-        ).createShader(floor),
-    );
-    // ألواح الخشب: المسافة تكبر كل ما قربت (منظور)
+    canvas.drawRect(floor, _vGrad(floor, [const Color(0xFF1C0F09), const Color(0xFF3C2214), const Color(0xFF4E2D1A)], const [0, 0.5, 1]));
+    canvas.save();
+    canvas.clipRect(floor);
+    final vp = Offset(w / 2, wallH - 260);
     final seam = Paint()
-      ..color = Colors.black.withValues(alpha: 0.22)
-      ..strokeWidth = 1.2;
-    var y = wallH + 10;
-    var gap = 12.0;
-    var row = 0;
-    while (y < size.height) {
-      canvas.drawLine(Offset(0, y), Offset(w, y), seam);
-      final step = 70 + gap * 3;
-      for (var x = (row.isEven ? 0.0 : step / 2); x < w; x += step) {
-        canvas.drawLine(Offset(x, y - gap), Offset(x, y), seam);
-      }
-      gap *= 1.16;
-      y += gap;
-      row++;
+      ..color = Colors.black.withValues(alpha: 0.35)
+      ..strokeWidth = 0.8;
+    for (var k = -16; k <= 16; k++) {
+      final xb = w / 2 + k * 30.0;
+      final dir = Offset(xb, size.height) - vp;
+      final t0 = (wallH - vp.dy) / dir.dy;
+      canvas.drawLine(vp + dir * t0, Offset(xb, size.height), seam);
     }
+    final rnd = math.Random(5);
+    var y = wallH + 6.0;
+    var gap = 7.0;
+    while (y < size.height) {
+      // فواصل عرضية متفرقة
+      for (var k = -16; k <= 16; k++) {
+        if (rnd.nextDouble() > 0.35) continue;
+        final xb = w / 2 + k * 30.0;
+        final dir = Offset(xb, size.height) - vp;
+        final ta = (y - vp.dy) / dir.dy, tb = ((y) - vp.dy) / dir.dy;
+        final xa = (vp + dir * ta).dx;
+        final xc = (vp + Offset(w / 2 + (k + 1) * 30.0 - vp.dx, size.height - vp.dy) * tb).dx;
+        canvas.drawLine(Offset(xa, y), Offset(xc, y), seam);
+      }
+      gap *= 1.18;
+      y += gap;
+    }
+    // انعكاس الشباك على الأرضية
+    canvas.drawOval(Rect.fromCenter(center: Offset(w / 2, wallH + 30), width: 130, height: 50),
+        Paint()
+          ..color = const Color(0xFF9DB6E8).withValues(alpha: 0.10)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14));
+    canvas.restore();
     // ظل الجدار على الأرض
-    canvas.drawRect(
-      Rect.fromLTWH(0, wallH, w, 40),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.black.withValues(alpha: 0.35), Colors.transparent],
-        ).createShader(Rect.fromLTWH(0, wallH, w, 40)),
-    );
+    final sh = Rect.fromLTWH(0, wallH, w, 30);
+    canvas.drawRect(sh, _vGrad(sh, [Colors.black.withValues(alpha: 0.5), Colors.transparent]));
 
     _rug(canvas, size);
-    _plant(canvas, Offset(w - 30, wallH + 18), 1.0);
-    _plant(canvas, Offset(28, wallH + 14), 0.85);
+    _globe(canvas, const Offset(24, wallH + 6));
+    _plant(canvas, Offset(w - 22, wallH + 10));
+
+    // ضباب دافي خفيف (عمق)
+    final haze = Rect.fromLTWH(0, 0, w, wallH + 60);
+    canvas.drawRect(haze, _vGrad(haze, [const Color(0xFF000000).withValues(alpha: 0.25), Colors.transparent, const Color(0xFFFFB86B).withValues(alpha: 0.03)]));
+  }
+
+  void _pilaster(Canvas canvas, Rect r) {
+    canvas.drawRect(r, _hGrad(r, [const Color(0xFF5A341E), const Color(0xFF3A2013), const Color(0xFF1E0F08)]));
+    final flute = Paint()..color = Colors.black.withValues(alpha: 0.35)..strokeWidth = 1;
+    for (final x in [r.left + 3.5, r.center.dx, r.right - 3.5]) {
+      canvas.drawLine(Offset(x, r.top + 16), Offset(x, r.bottom - 12), flute);
+    }
+    final cap = Rect.fromLTWH(r.left - 2, r.top, r.width + 4, 8);
+    canvas.drawRect(cap, _vGrad(cap, [const Color(0xFF9A6A40), const Color(0xFF4A2A18)]));
+    // شمعدان جداري نحاس
+    final c = Offset(r.center.dx, r.top + 92);
+    canvas.drawCircle(c, 26,
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..shader = RadialGradient(colors: [const Color(0xFFFFB45A).withValues(alpha: 0.30), Colors.transparent])
+              .createShader(Rect.fromCircle(center: c, radius: 26)));
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: c + const Offset(0, 6), width: 6, height: 10), const Radius.circular(2)),
+        Paint()..color = const Color(0xFFB8893F));
+    final shade = Path()
+      ..moveTo(c.dx - 3, c.dy - 8)
+      ..lineTo(c.dx + 3, c.dy - 8)
+      ..lineTo(c.dx + 6, c.dy + 1)
+      ..lineTo(c.dx - 6, c.dy + 1)
+      ..close();
+    canvas.drawPath(shade, _vGrad(shade.getBounds(), [const Color(0xFFFFE2B0), const Color(0xFFE8A85A)]));
+  }
+
+  void _bookcase(Canvas canvas, Rect r, int seed) {
+    final rnd = math.Random(seed);
+    // الظهر
+    canvas.drawRect(r, Paint()..color = const Color(0xFF120905));
+    const shelfCount = 6;
+    final shelfH = r.height / shelfCount;
+    final bays = [Rect.fromLTRB(r.left + 5, r.top, r.center.dx - 2, r.bottom), Rect.fromLTRB(r.center.dx + 2, r.top, r.right - 5, r.bottom)];
+    for (var sIdx = 0; sIdx < shelfCount; sIdx++) {
+      final floorY = r.top + (sIdx + 1) * shelfH - 4;
+      for (final bay in bays) {
+        var x = bay.left + 1;
+        while (x < bay.right - 3) {
+          final roll = rnd.nextDouble();
+          if (roll < 0.05) {
+            // كومة كتب نايمة
+            var yy = floorY;
+            final sw = 16 + rnd.nextDouble() * 6;
+            if (x + sw > bay.right) break;
+            for (var k = 0; k < 3 + rnd.nextInt(3); k++) {
+              final h = 2.6 + rnd.nextDouble() * 1.6;
+              final c = _leathers[rnd.nextInt(_leathers.length)];
+              final br = Rect.fromLTWH(x + rnd.nextDouble() * 2, yy - h, sw - rnd.nextDouble() * 3, h);
+              canvas.drawRect(br, _vGrad(br, [Color.lerp(c, Colors.white, 0.12)!, Color.lerp(c, Colors.black, 0.35)!]));
+              yy -= h;
+            }
+            x += sw + 1;
+            continue;
+          }
+          if (roll < 0.09) {
+            x += 3 + rnd.nextDouble() * 4; // فراغ
+            continue;
+          }
+          final bw = 2.6 + rnd.nextDouble() * 3.4;
+          if (x + bw > bay.right - 1) break;
+          final bh = shelfH * (0.58 + rnd.nextDouble() * 0.3);
+          final c = _leathers[rnd.nextInt(_leathers.length)];
+          final lean = roll > 0.97;
+          canvas.save();
+          if (lean) {
+            canvas.translate(x, floorY);
+            canvas.rotate(0.22);
+            canvas.translate(-x, -floorY);
+          }
+          final br = Rect.fromLTWH(x, floorY - bh, bw, bh);
+          canvas.drawRect(br, _hGrad(br, [Color.lerp(c, Colors.black, 0.35)!, Color.lerp(c, Colors.white, 0.10)!, c, Color.lerp(c, Colors.black, 0.45)!], const [0, 0.3, 0.6, 1]));
+          if (rnd.nextDouble() < 0.7) {
+            final gold = Paint()..color = const Color(0xFFC9A25C).withValues(alpha: 0.55)..strokeWidth = 0.45;
+            canvas.drawLine(Offset(br.left, br.top + 3), Offset(br.right, br.top + 3), gold);
+            canvas.drawLine(Offset(br.left, br.bottom - 3), Offset(br.right, br.bottom - 3), gold);
+            if (bw > 4 && rnd.nextBool()) {
+              canvas.drawRect(Rect.fromLTWH(br.left + 0.8, br.top + bh * 0.3, bw - 1.6, 4), Paint()..color = const Color(0xFFC9A25C).withValues(alpha: 0.35));
+            }
+          }
+          canvas.restore();
+          x += bw + (rnd.nextDouble() < 0.2 ? 0.6 : 0.15) + (lean ? 3 : 0);
+        }
+      }
+      // ظل الرف اللي فوق
+      final top = floorY - shelfH + 4;
+      final shade = Rect.fromLTRB(r.left, top, r.right, top + shelfH * 0.45);
+      canvas.drawRect(shade, _vGrad(shade, [Colors.black.withValues(alpha: 0.7), Colors.transparent]));
+      // لوح الرف
+      final board = Rect.fromLTRB(r.left, floorY, r.right, floorY + 4);
+      canvas.drawRect(board, _vGrad(board, [const Color(0xFF8C5A36), const Color(0xFF3E2214)]));
+    }
+    // إطار الخزانة
+    final frame = Paint()..shader = ui.Gradient.linear(r.topLeft, r.topRight, [const Color(0xFF5A341E), const Color(0xFF2A160C)]);
+    canvas.drawRect(Rect.fromLTWH(r.left, r.top, 5, r.height), frame);
+    canvas.drawRect(Rect.fromLTWH(r.right - 5, r.top, 5, r.height), frame);
+    canvas.drawRect(Rect.fromLTWH(r.center.dx - 2, r.top, 4, r.height), frame);
+    // الضوء يخف كل ما طلعنا فوق
+    canvas.drawRect(r, _vGrad(r, [Colors.black.withValues(alpha: 0.45), Colors.transparent, Colors.black.withValues(alpha: 0.12)], const [0, 0.55, 1]));
   }
 
   void _window(Canvas canvas, Rect r) {
     final arch = Path()
       ..moveTo(r.left, r.bottom)
       ..lineTo(r.left, r.top + r.width / 2)
-      ..arcToPoint(Offset(r.right, r.top + r.width / 2),
-          radius: Radius.circular(r.width / 2))
+      ..arcToPoint(Offset(r.right, r.top + r.width / 2), radius: Radius.circular(r.width / 2))
       ..lineTo(r.right, r.bottom)
       ..close();
-    // إطار
+    // إطار عميق
+    final outer = arch.shift(Offset.zero);
     canvas.drawPath(
-        arch.shift(const Offset(0, 0)),
-        Paint()
-          ..color = LibraryPalette.woodDeep
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 14);
-    canvas.drawPath(
-        arch,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [LibraryPalette.skyTop, LibraryPalette.skyBottom],
-          ).createShader(r));
-
+        Path()
+          ..addRect(r.inflate(8))
+          ..fillType = PathFillType.evenOdd,
+        Paint()..color = Colors.transparent);
     canvas.save();
-    canvas.clipPath(arch);
+    canvas.clipPath(outer);
+    // السما
+    canvas.drawRect(r, _vGrad(r, [const Color(0xFF070B18), const Color(0xFF14213F), const Color(0xFF2A3A62)], const [0, 0.6, 1]));
     // القمر
-    final moon = Offset(r.left + r.width * 0.68, r.top + 52);
-    canvas.drawCircle(
-        moon,
-        44,
-        Paint()
-          ..shader = RadialGradient(colors: [
-            const Color(0xFFFFF4D6).withValues(alpha: 0.35),
-            const Color(0xFFFFF4D6).withValues(alpha: 0),
-          ]).createShader(Rect.fromCircle(center: moon, radius: 44)));
-    canvas.drawCircle(moon, 15, Paint()..color = const Color(0xFFFFF3D8));
-    canvas.drawCircle(moon + const Offset(-4, -3), 3, Paint()..color = const Color(0xFFEADCB8));
-    canvas.drawCircle(moon + const Offset(5, 4), 2.2, Paint()..color = const Color(0xFFEADCB8));
-    // أسطح بعيدة
-    final city = Path()..moveTo(r.left, r.bottom);
-    final rnd = math.Random(11);
+    final moon = Offset(r.left + r.width * 0.68, r.top + 58);
+    canvas.drawCircle(moon, 46,
+        Paint()..shader = RadialGradient(colors: [const Color(0xFFBFD0FF).withValues(alpha: 0.25), Colors.transparent]).createShader(Rect.fromCircle(center: moon, radius: 46)));
+    canvas.drawCircle(moon, 11, Paint()..shader = RadialGradient(center: const Alignment(-0.3, -0.3), colors: [const Color(0xFFFFFBEF), const Color(0xFFD9D6C6)]).createShader(Rect.fromCircle(center: moon, radius: 11)));
+    for (final (o, rr) in [(const Offset(-3, -2), 2.2), (const Offset(3, 3), 1.6), (const Offset(-1, 5), 1.1)]) {
+      canvas.drawCircle(moon + o, rr, Paint()..color = const Color(0xFFB9B5A4).withValues(alpha: 0.5));
+    }
+    // غيوم خفيفة
+    canvas.drawOval(Rect.fromLTWH(r.left - 10, r.top + 92, 90, 14), Paint()..color = const Color(0xFF3A4A72).withValues(alpha: 0.35)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    // مدينة بعيدة
+    final rnd = math.Random(3);
     var x = r.left;
     while (x < r.right) {
-      final bw = 10.0 + rnd.nextInt(14);
-      final bh = 18.0 + rnd.nextInt(34);
-      city
-        ..lineTo(x, r.bottom - bh)
-        ..lineTo(x + bw, r.bottom - bh);
-      x += bw;
+      final bw = 8 + rnd.nextDouble() * 14;
+      final bh = 30 + rnd.nextDouble() * 60;
+      final b = Rect.fromLTWH(x, r.bottom - bh, bw, bh);
+      canvas.drawRect(b, _vGrad(b, [const Color(0xFF101830), const Color(0xFF0A0F20)]));
+      for (var wy = b.top + 4; wy < b.bottom - 4; wy += 5) {
+        for (var wx = b.left + 2; wx < b.right - 2; wx += 4) {
+          if (rnd.nextDouble() < 0.18) {
+            canvas.drawRect(Rect.fromLTWH(wx, wy, 1.4, 1.8), Paint()..color = const Color(0xFFFFD58A).withValues(alpha: 0.5 + rnd.nextDouble() * 0.4));
+          }
+        }
+      }
+      x += bw + 1;
     }
-    city
-      ..lineTo(r.right, r.bottom)
-      ..close();
-    canvas.drawPath(city, Paint()..color = const Color(0xFF162038));
-    // شبابيك البيوت البعيدة
-    for (var i = 0; i < 14; i++) {
-      canvas.drawRect(
-          Rect.fromLTWH(r.left + 6 + rnd.nextDouble() * (r.width - 12),
-              r.bottom - 6 - rnd.nextDouble() * 26, 2.4, 3),
-          Paint()..color = LibraryPalette.lamp.withValues(alpha: 0.55 + rnd.nextDouble() * 0.4));
-    }
+    // ضباب المدينة
+    final fog = Rect.fromLTWH(r.left, r.bottom - 70, r.width, 70);
+    canvas.drawRect(fog, _vGrad(fog, [Colors.transparent, const Color(0xFF3A4E80).withValues(alpha: 0.35)]));
+    // انعكاس الزجاج
+    canvas.drawPath(
+        Path()
+          ..moveTo(r.left + 10, r.top + 120)
+          ..lineTo(r.left + 40, r.top + 60)
+          ..lineTo(r.left + 52, r.top + 60)
+          ..lineTo(r.left + 22, r.top + 120)
+          ..close(),
+        Paint()..color = Colors.white.withValues(alpha: 0.05));
     canvas.restore();
 
-    // تقسيمات الشباك
-    final bar = Paint()
-      ..color = LibraryPalette.woodDeep
-      ..strokeWidth = 5;
-    canvas.drawLine(Offset(r.center.dx, r.top + 4), Offset(r.center.dx, r.bottom), bar);
-    canvas.drawLine(Offset(r.left, r.top + r.height * 0.58), Offset(r.right, r.top + r.height * 0.58), bar);
-    // عتبة
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(r.left - 14, r.bottom - 2, r.width + 28, 10),
-            const Radius.circular(3)),
-        Paint()..color = LibraryPalette.woodLight);
-    // ستاير
-    for (final left in [true, false]) {
-      final cx = left ? r.left - 4 : r.right + 4;
-      final dir = left ? -1.0 : 1.0;
-      final curtain = Path()
-        ..moveTo(cx - 8 * dir, r.top - 10)
-        ..lineTo(cx + 22 * dir, r.top - 10)
-        ..quadraticBezierTo(cx + 12 * dir, r.center.dy, cx + 26 * dir, r.bottom + 14)
-        ..lineTo(cx - 4 * dir, r.bottom + 14)
-        ..quadraticBezierTo(cx + 2 * dir, r.center.dy, cx - 8 * dir, r.top - 10)
-        ..close();
-      canvas.drawPath(
-          curtain,
-          Paint()
-            ..shader = LinearGradient(
-              colors: left
-                  ? const [Color(0xFF5E2430), Color(0xFF8A3644)]
-                  : const [Color(0xFF8A3644), Color(0xFF5E2430)],
-            ).createShader(curtain.getBounds()));
+    // الخشب حول الشباك + القضبان
+    final mull = Paint()
+      ..color = const Color(0xFF241309)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4;
+    canvas.drawLine(Offset(r.center.dx, r.top), Offset(r.center.dx, r.bottom), mull);
+    for (var k = 1; k <= 3; k++) {
+      final yy = r.top + r.width / 2 + k * (r.height - r.width / 2) / 4;
+      canvas.drawLine(Offset(r.left, yy), Offset(r.right, yy), mull..strokeWidth = 1.6);
     }
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(r.left - 30, r.top - 14, r.width + 60, 5),
-            const Radius.circular(3)),
-        Paint()..color = LibraryPalette.brass);
+    canvas.drawArc(Rect.fromCenter(center: Offset(r.center.dx, r.top + r.width / 2), width: r.width * 0.55, height: r.width * 0.55), math.pi, math.pi, false, mull);
+    canvas.drawPath(outer, Paint()..color = const Color(0xFF3A2013)..style = PaintingStyle.stroke..strokeWidth = 7);
+    canvas.drawPath(outer, Paint()..color = const Color(0xFF8C5A36).withValues(alpha: 0.5)..style = PaintingStyle.stroke..strokeWidth = 1);
+    // العتبة
+    final sill = Rect.fromLTWH(r.left - 10, r.bottom, r.width + 20, 7);
+    canvas.drawRect(sill, _vGrad(sill, [const Color(0xFF9A6A40), const Color(0xFF3A2013)]));
+
+    // ستاير مخمل
+    for (final side in [-1.0, 1.0]) {
+      final edgeX = side < 0 ? r.left - 2 : r.right + 2;
+      final outerX = side < 0 ? r.left - 26 : r.right + 26;
+      final c = Path()
+        ..moveTo(outerX, r.top - 22)
+        ..lineTo(edgeX + side * -4, r.top - 22)
+        ..quadraticBezierTo(edgeX + side * 6, r.top + 110, edgeX - side * 2, r.top + 150)
+        ..quadraticBezierTo(edgeX - side * 4, r.top + 190, edgeX + side * 2, r.bottom + 30)
+        ..lineTo(outerX, r.bottom + 30)
+        ..close();
+      final b = c.getBounds();
+      final folds = <Color>[];
+      for (var k = 0; k < 7; k++) {
+        folds.add(k.isEven ? const Color(0xFF4A1218) : const Color(0xFF2A070B));
+      }
+      canvas.drawPath(c, Paint()..shader = ui.Gradient.linear(b.centerLeft, b.centerRight, folds, [for (var k = 0; k < 7; k++) k / 6]));
+      // الرباط
+      final tie = Offset((edgeX + outerX) / 2 + side * 3, r.top + 150);
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: tie, width: 24, height: 5), const Radius.circular(2.5)), Paint()..color = const Color(0xFFB8893F));
+    }
+    // البيت فوق الستاير
+    final val = Rect.fromLTWH(r.left - 30, r.top - 28, r.width + 60, 12);
+    canvas.drawRRect(RRect.fromRectAndRadius(val, const Radius.circular(3)), _vGrad(val, [const Color(0xFFB8893F), const Color(0xFF6A4A1E)]));
   }
 
-  void _shelf(Canvas canvas, Rect r, int seed) {
-    final rnd = math.Random(seed * 31);
-    // جسم الرف
-    final body = RRect.fromRectAndRadius(r, const Radius.circular(4));
-    canvas.drawRRect(body, Paint()..color = LibraryPalette.woodDeep);
-    final inner = r.deflate(7);
-    canvas.drawRect(
-        inner,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF1A110C), Color(0xFF2A1A12)],
-          ).createShader(inner));
-    // تاج الرف
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(Rect.fromLTWH(r.left - 4, r.top - 6, r.width + 8, 9),
-            const Radius.circular(2)),
-        Paint()..color = LibraryPalette.woodWarm);
-
-    const levels = 4;
-    final levelH = inner.height / levels;
-    for (var l = 0; l < levels; l++) {
-      final base = inner.top + (l + 1) * levelH;
-      var x = inner.left + 2;
-      while (x < inner.right - 6) {
-        if (rnd.nextInt(11) == 0) {
-          x += 8 + rnd.nextInt(10); // فراغ
-          continue;
-        }
-        final bw = 6.0 + rnd.nextInt(6);
-        if (x + bw > inner.right - 1) break;
-        final bh = levelH * (0.62 + rnd.nextDouble() * 0.28);
-        final color = _bookColors[rnd.nextInt(_bookColors.length)];
-        final lean = rnd.nextInt(14) == 0;
-        canvas.save();
-        if (lean) {
-          canvas.translate(x + bw, base - 5);
-          canvas.rotate(0.22);
-          canvas.translate(-(x + bw), -(base - 5));
-        }
-        final book = RRect.fromRectAndRadius(
-            Rect.fromLTWH(x, base - 5 - bh, bw, bh), const Radius.circular(1.2));
-        canvas.drawRRect(
-            book,
-            Paint()
-              ..shader = LinearGradient(colors: [
-                Color.lerp(color, Colors.white, 0.12)!,
-                color,
-                Color.lerp(color, Colors.black, 0.28)!,
-              ], stops: const [0, 0.4, 1])
-                  .createShader(book.outerRect));
-        // خطوط ذهبية على الكعب
-        final band = Paint()..color = LibraryPalette.brass.withValues(alpha: 0.55);
-        canvas.drawRect(Rect.fromLTWH(x + 1, base - 5 - bh + 4, bw - 2, 1.2), band);
-        canvas.drawRect(Rect.fromLTWH(x + 1, base - 12, bw - 2, 1.2), band);
-        canvas.restore();
-        x += bw + (lean ? 5 : 0.8);
-      }
-      // لوح الرف
-      final board = Rect.fromLTWH(inner.left - 2, base - 5, inner.width + 4, 6);
-      canvas.drawRect(board, Paint()..color = LibraryPalette.wood);
-      canvas.drawRect(Rect.fromLTWH(board.left, board.top, board.width, 1.4),
-          Paint()..color = LibraryPalette.woodLight.withValues(alpha: 0.8));
+  void _ladder(Canvas canvas, double w) {
+    final rail = Paint()..color = const Color(0xFFC79A4E)..strokeWidth = 1.6;
+    canvas.drawLine(Offset(w - 128, 30), Offset(w, 30), rail);
+    final top = Offset(w - 52, 30), bottom = Offset(w - 30, SceneLayout.wallHeight + 4);
+    final side = Paint()
+      ..shader = ui.Gradient.linear(top, bottom, [const Color(0xFF7A4A2A), const Color(0xFF4A2A16)])
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(top, bottom, side);
+    canvas.drawLine(top + const Offset(20, 0), bottom + const Offset(20, 0), side);
+    for (var k = 1; k < 12; k++) {
+      final t = k / 12;
+      final p = Offset.lerp(top, bottom, t)!;
+      canvas.drawLine(p, p + const Offset(20, 0), Paint()..color = const Color(0xFF6A3E22)..strokeWidth = 1.8);
     }
-    // ظل جانبي داخلي للعمق
-    canvas.drawRect(
-        inner,
-        Paint()
-          ..shader = LinearGradient(colors: [
-            Colors.black.withValues(alpha: 0.35),
-            Colors.transparent,
-            Colors.transparent,
-            Colors.black.withValues(alpha: 0.35),
-          ], stops: const [0, 0.12, 0.88, 1])
-              .createShader(inner));
+    canvas.drawCircle(top + const Offset(0, -1), 2.2, Paint()..color = const Color(0xFFC79A4E));
+    canvas.drawCircle(top + const Offset(20, -1), 2.2, Paint()..color = const Color(0xFFC79A4E));
+    // ظل السلّم على الكتب
+    canvas.drawLine(top + const Offset(4, 0), bottom + const Offset(6, -6),
+        Paint()..color = Colors.black.withValues(alpha: 0.25)..strokeWidth = 5..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
   }
 
   void _rug(Canvas canvas, Size size) {
-    const top = SceneLayout.wallHeight + 160;
-    final bottom = size.height - 6;
+    const top = SceneLayout.wallHeight + 78;
+    final w = size.width;
     final rug = Path()
-      ..moveTo(40, top)
-      ..lineTo(size.width - 40, top)
-      ..lineTo(size.width - 8, bottom)
-      ..lineTo(8, bottom)
+      ..moveTo(60, top)
+      ..lineTo(w - 60, top)
+      ..lineTo(w + 30, size.height + 20)
+      ..lineTo(-30, size.height + 20)
       ..close();
-    canvas.drawPath(
-        rug,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF4A1F27), Color(0xFF6E2A33)],
-          ).createShader(Rect.fromLTWH(0, top, size.width, bottom - top)));
-    final border = Path()
-      ..moveTo(52, top + 8)
-      ..lineTo(size.width - 52, top + 8)
-      ..lineTo(size.width - 24, bottom - 10)
-      ..lineTo(24, bottom - 10)
-      ..close();
-    canvas.drawPath(
-        border,
-        Paint()
-          ..color = const Color(0xFFD9A75A).withValues(alpha: 0.45)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2);
-    canvas.drawPath(
-        border.shift(const Offset(0, 5)),
-        Paint()
-          ..color = const Color(0xFF2E6E6A).withValues(alpha: 0.35)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5);
+    canvas.drawPath(rug.shift(const Offset(0, 3)), Paint()..color = Colors.black.withValues(alpha: 0.4)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+    canvas.drawPath(rug, _vGrad(rug.getBounds(), [const Color(0xFF3A1616), const Color(0xFF55201E)]));
+    canvas.save();
+    canvas.clipPath(rug);
+    // حدود متداخلة
+    Path inset(double d) {
+      final t = d / (size.height + 20 - top);
+      return Path()
+        ..moveTo(60 + d * 1.6, top + d * 0.7)
+        ..lineTo(w - 60 - d * 1.6, top + d * 0.7)
+        ..lineTo(w + 30 - d * 1.6 - t, size.height + 20)
+        ..lineTo(-30 + d * 1.6, size.height + 20)
+        ..close();
+    }
+
+    canvas.drawPath(inset(6), Paint()..color = const Color(0xFF1C2238)..style = PaintingStyle.stroke..strokeWidth = 7);
+    canvas.drawPath(inset(6), Paint()..color = const Color(0xFFC9A25C).withValues(alpha: 0.35)..style = PaintingStyle.stroke..strokeWidth = 0.8);
+    canvas.drawPath(inset(14), Paint()..color = const Color(0xFFC9A25C).withValues(alpha: 0.3)..style = PaintingStyle.stroke..strokeWidth = 0.8);
+    // نقشة: معيّنات صغيرة في الإطار
+    for (var x = 70.0; x < w - 60; x += 9) {
+      final c = Offset(x, top + 4.2);
+      canvas.drawPath(
+          Path()
+            ..moveTo(c.dx, c.dy - 2)
+            ..lineTo(c.dx + 2.4, c.dy)
+            ..lineTo(c.dx, c.dy + 2)
+            ..lineTo(c.dx - 2.4, c.dy)
+            ..close(),
+          Paint()..color = const Color(0xFFB88A4A).withValues(alpha: 0.28));
+    }
+    // ميدالية بالنص
+    final mc = Offset(w / 2, top + 130);
+    for (var k = 0; k < 4; k++) {
+      final rw = 150.0 - k * 34, rh = 70.0 - k * 16;
+      canvas.drawPath(
+          Path()
+            ..moveTo(mc.dx, mc.dy - rh)
+            ..lineTo(mc.dx + rw, mc.dy)
+            ..lineTo(mc.dx, mc.dy + rh)
+            ..lineTo(mc.dx - rw, mc.dy)
+            ..close(),
+          Paint()
+            ..color = [const Color(0xFF1C2238), const Color(0xFF8A2A24), const Color(0xFFB88A4A), const Color(0xFF1C2238)][k].withValues(alpha: 0.2)
+            ..style = k == 2 ? PaintingStyle.stroke : PaintingStyle.fill
+            ..strokeWidth = 1);
+    }
+    // نسيج
+    final rnd = math.Random(9);
+    for (var i = 0; i < 260; i++) {
+      final p = Offset(rnd.nextDouble() * w, top + rnd.nextDouble() * (size.height - top));
+      canvas.drawCircle(p, 0.6, Paint()..color = (i.isEven ? Colors.black : const Color(0xFFE0B080)).withValues(alpha: 0.06));
+    }
+    canvas.restore();
+    // هدب
+    for (var x = 62.0; x < w - 60; x += 2.2) {
+      canvas.drawLine(Offset(x, top), Offset(x, top - 3), Paint()..color = const Color(0xFFD9C8A0).withValues(alpha: 0.5)..strokeWidth = 0.6);
+    }
   }
 
-  void _plant(Canvas canvas, Offset base, double s) {
-    canvas.save();
-    canvas.translate(base.dx, base.dy);
-    canvas.scale(s);
-    final leaf = Paint()..color = const Color(0xFF3F6B45);
-    final leafLight = Paint()..color = const Color(0xFF5C8C5A);
-    for (var i = 0; i < 9; i++) {
-      final a = -math.pi / 2 + (i - 4) * 0.32;
+  void _globe(Canvas canvas, Offset base) {
+    // حامل خشب
+    final legs = Paint()..color = const Color(0xFF4A2A16)..strokeWidth = 2.2..strokeCap = StrokeCap.round;
+    canvas.drawLine(base + const Offset(-10, 0), base + const Offset(0, -18), legs);
+    canvas.drawLine(base + const Offset(10, 0), base + const Offset(0, -18), legs);
+    canvas.drawLine(base + const Offset(0, 0), base + const Offset(0, -18), legs);
+    final c = base + const Offset(0, -34);
+    canvas.drawCircle(c, 15, Paint()..shader = RadialGradient(center: const Alignment(-0.4, -0.4), colors: [const Color(0xFFD9C48E), const Color(0xFF9A7A44), const Color(0xFF4A3418)]).createShader(Rect.fromCircle(center: c, radius: 15)));
+    // قارات تقريبية
+    for (final (o, rw, rh) in [(const Offset(-5, -4), 8.0, 6.0), (const Offset(4, 3), 6.0, 8.0), (const Offset(-2, 7), 4.0, 3.0)]) {
+      canvas.drawOval(Rect.fromCenter(center: c + o, width: rw, height: rh), Paint()..color = const Color(0xFF6A5A2A).withValues(alpha: 0.6));
+    }
+    canvas.drawArc(Rect.fromCircle(center: c, radius: 17), -2.4, 4.4, false, Paint()..color = const Color(0xFFC79A4E)..style = PaintingStyle.stroke..strokeWidth = 1.4);
+  }
+
+  void _plant(Canvas canvas, Offset base) {
+    final pot = Path()
+      ..moveTo(base.dx - 11, base.dy - 20)
+      ..lineTo(base.dx + 11, base.dy - 20)
+      ..lineTo(base.dx + 8, base.dy)
+      ..lineTo(base.dx - 8, base.dy)
+      ..close();
+    canvas.drawPath(pot, _hGrad(pot.getBounds(), [const Color(0xFFD9B06A), const Color(0xFF9A7432), const Color(0xFF4A3414)]));
+    canvas.drawRect(Rect.fromLTWH(base.dx - 12, base.dy - 22, 24, 3), Paint()..color = const Color(0xFFB8893F));
+    final rnd = math.Random(4);
+    for (var i = 0; i < 14; i++) {
+      final a = -math.pi / 2 + (rnd.nextDouble() - 0.5) * 1.9;
+      final len = 26 + rnd.nextDouble() * 30;
+      final start = base + Offset((rnd.nextDouble() - 0.5) * 6, -22);
+      final tip = start + Offset(math.cos(a), math.sin(a)) * len;
+      canvas.drawLine(start, tip, Paint()..color = const Color(0xFF2E3A1E)..strokeWidth = 0.8);
+      final leafC = Offset.lerp(start, tip, 0.85)!;
       canvas.save();
-      canvas.translate(0, -18);
+      canvas.translate(leafC.dx, leafC.dy);
       canvas.rotate(a + math.pi / 2);
-      final p = Path()
-        ..moveTo(0, 0)
-        ..quadraticBezierTo(9, -22, 0, -44 - (i % 3) * 6)
-        ..quadraticBezierTo(-9, -22, 0, 0)
+      final leaf = Path()
+        ..moveTo(0, -9)
+        ..quadraticBezierTo(7, -2, 0, 8)
+        ..quadraticBezierTo(-7, -2, 0, -9)
         ..close();
-      canvas.drawPath(p, i.isEven ? leaf : leafLight);
+      final g = i.isEven ? const Color(0xFF3E5E2C) : const Color(0xFF2C4620);
+      canvas.drawPath(leaf, _hGrad(leaf.getBounds(), [Color.lerp(g, Colors.white, 0.12)!, g, Color.lerp(g, Colors.black, 0.4)!]));
+      canvas.drawLine(const Offset(0, -8), const Offset(0, 7), Paint()..color = Colors.black.withValues(alpha: 0.25)..strokeWidth = 0.5);
       canvas.restore();
     }
-    final pot = Path()
-      ..moveTo(-16, -22)
-      ..lineTo(16, -22)
-      ..lineTo(12, 6)
-      ..lineTo(-12, 6)
-      ..close();
-    canvas.drawPath(
-        pot,
-        Paint()
-          ..shader = const LinearGradient(colors: [Color(0xFFB86A45), Color(0xFF8A4A2E)])
-              .createShader(const Rect.fromLTWH(-16, -22, 32, 28)));
-    canvas.drawRRect(RRect.fromLTRBR(-18, -26, 18, -19, const Radius.circular(2)),
-        Paint()..color = const Color(0xFFC97B52));
-    canvas.restore();
   }
 
   @override
@@ -410,7 +505,7 @@ class ChairsPainter extends CustomPainter {
 
   void _chair(Canvas canvas, double cx, double bottom, double s) {
     final w = 47 * s;
-    final top = bottom - 56 * s;
+    final top = bottom - 42 * s;
     final l = cx - w / 2, r = cx + w / 2;
 
     // ظل الكرسي على الجدار/الأرض ورا
@@ -839,17 +934,17 @@ class AmbientPainter extends CustomPainter {
     final w = size.width;
 
     // نجوم داخل الشباك
-    final win = Rect.fromLTWH(w / 2 - 58, 34, 116, 196);
+    const win = LibraryBackdropPainter.window;
     for (final s in _stars) {
       final tw = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(time * 1.6 + s.phase));
       final p = Offset(win.left + 8 + s.x * (win.width - 16), win.top + 40 + s.y * win.height * 0.6);
-      if ((p - Offset(win.left + win.width * 0.68, win.top + 52)).distance < 22) continue;
-      canvas.drawCircle(p, 1.1, Paint()..color = Colors.white.withValues(alpha: tw * 0.9));
+      if ((p - Offset(win.left + win.width * 0.68, win.top + 58)).distance < 24) continue;
+      canvas.drawCircle(p, 0.8, Paint()..color = Colors.white.withValues(alpha: tw * 0.9));
     }
 
     // اللمبات المعلقة
     for (final lx in [w * 0.27, w * 0.73]) {
-      final flicker = 0.92 + 0.08 * math.sin(time * 7.3 + lx) * math.sin(time * 3.1);
+      final flicker = 0.96 + 0.04 * math.sin(time * 7.3 + lx) * math.sin(time * 3.1);
       const lampY = 92.0;
       canvas.drawLine(Offset(lx, 0), Offset(lx, lampY - 14),
           Paint()
@@ -870,7 +965,7 @@ class AmbientPainter extends CustomPainter {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                LibraryPalette.lamp.withValues(alpha: 0.16 * flicker),
+                LibraryPalette.lamp.withValues(alpha: 0.10 * flicker),
                 LibraryPalette.lamp.withValues(alpha: 0),
               ],
             ).createShader(cone.getBounds()));

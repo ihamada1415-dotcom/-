@@ -9,6 +9,9 @@ enum CharacterPose { sitting, standing, walking, cheering }
 
 enum CharacterMood { calm, focused, happy, sad }
 
+/// وش تسوي الشخصية وهي جالسة.
+enum _Activity { writing, chinRest, heldBook, laptop }
+
 /// يرسم الشخصية بالفيكتور على إحداثيات 100×150 بنسب جسم شبه واقعية
 /// (الراس تقريبًا خُمس الطول)، وتتكبر بأي حجم بدون ما تتبكسل.
 ///
@@ -24,6 +27,7 @@ class CharacterPainter extends CustomPainter {
     this.time = 0,
     this.seed = 0,
     this.clipBottom,
+    this.sit,
   });
 
   final Avatar avatar;
@@ -37,6 +41,12 @@ class CharacterPainter extends CustomPainter {
   /// بوحدات الرسام: الجسم ما ينرسم تحت هذا الخط (طرف الطاولة البعيد).
   /// الكتاب واللابتوب واليدين يتعدونه لأنهم على الطاولة.
   final double? clipBottom;
+
+  /// 0 = واقف، 1 = جالس، وبينهم أثناء الجلوس والقيام. الافتراضي من [pose].
+  final double? sit;
+
+  /// كم ينزل الجسم لما يجلس (بوحدات الرسام).
+  static const seatedDrop = 22.0;
 
   static const aspect = 150 / 100;
 
@@ -71,20 +81,44 @@ class CharacterPainter extends CustomPainter {
   static const _ink = Color(0xFF231915);
 
   Color get _skin => avatar.skinColor;
-  Color get _skinShadow => _mix(_shade(_skin, -0.13), const Color(0xFF7A2E3A), 0.12);
-  Color get _skinLight => _mix(_skin, const Color(0xFFFFF1DF), 0.35);
+  Color get _skinShadow => _mix(_shade(_skin, -0.15), const Color(0xFF9A3A38), 0.2);
+  Color get _skinLight => _mix(_skin, const Color(0xFFFFEBD6), 0.2);
   Color get _hair => avatar.hairColorValue;
   Outfit get _outfit => avatar.outfitValue;
+
+  /// التيشيرت يبيّن الذراع، إلا مع الحجاب (أكمام طويلة).
+  bool get _bareArms => _outfit.kind == OutfitKind.tee && _style != HairStyle.hijab;
   Color get _cloth => _outfit.color;
   HairStyle get _style => avatar.hairStyle;
   bool get _seated => pose == CharacterPose.sitting;
-  bool get _laptop => _seated && seed % 4 == 3;
+  double get _sitAmount => sit ?? (_seated ? 1.0 : 0.0);
+  _Activity get _activity => _Activity.values[seed % _Activity.values.length];
+  bool get _laptop => _seated && _activity == _Activity.laptop;
   bool get _softFeatures =>
       _style == HairStyle.long || _style == HairStyle.bun || _style == HairStyle.hijab || _style == HairStyle.curly;
+  bool get _beard =>
+      _style == HairStyle.ghutra ||
+      ((_style == HairStyle.short || _style == HairStyle.cap) && (avatar.skin + avatar.hairColor) % 3 == 0);
 
   double get _offset => seed * 1.37;
   bool get _blinking => (time + _offset + 2.0) % 4.6 < 0.13;
   double get _breath => math.sin((time + _offset) * 1.9) * 0.45;
+
+  /// كل شوي يرفع عيونه كأنه يفكّر.
+  bool get _glancing => _seated && (time + _offset * 3.1) % 11.0 < 1.6;
+
+  /// نزول وميلان الراس حسب الشغل.
+  ({double drop, double tilt}) get _headPose {
+    if (!_seated) return (drop: 0.0, tilt: 0.0);
+    final sway = math.sin((time + _offset) * 0.6) * 0.018;
+    final up = _glancing ? 1.0 : 0.0;
+    return switch (_activity) {
+      _Activity.writing => (drop: 2.8 * (1 - up * 0.7), tilt: 0.05 + sway),
+      _Activity.chinRest => (drop: 1.0, tilt: -0.09 + sway * 0.5),
+      _Activity.heldBook => (drop: 1.8 * (1 - up * 0.6), tilt: sway),
+      _Activity.laptop => (drop: 0.4, tilt: sway),
+    };
+  }
   double get _walk => math.sin(time * 9.0);
 
   @override
@@ -94,14 +128,15 @@ class CharacterPainter extends CustomPainter {
 
     final bob = pose == CharacterPose.walking ? -_walk.abs() * 1.8 : 0.0;
     canvas.translate(0, bob);
+    final drop = seatedDrop * _sitAmount;
 
-    // الجسم (يتقص عند الطاولة)
+    // الجسم والراس (يتقصون عند طرف الطاولة)
     canvas.save();
     final cut = clipBottom ?? (_seated ? tableLine : null);
     if (cut != null) canvas.clipRect(Rect.fromLTRB(-60, -60, 160, cut - bob));
-
+    if (_sitAmount < 0.05) _legs(canvas);
+    canvas.translate(0, drop);
     _backLayer(canvas);
-    if (!_seated) _legs(canvas);
     _neck(canvas);
     canvas.save();
     canvas.translate(0, _seated ? _breath * 0.5 : 0);
@@ -109,18 +144,31 @@ class CharacterPainter extends CustomPainter {
     if (pose == CharacterPose.standing || pose == CharacterPose.walking) _armsDown(canvas);
     if (_seated) _upperArmsSeated(canvas);
     canvas.restore();
+
+    final hp = _headPose;
+    canvas.save();
+    canvas.translate(50, 44);
+    canvas.rotate(hp.tilt);
+    canvas.translate(-50, -44 + hp.drop);
     _ears(canvas);
     _head(canvas);
+    if (_beard) _facialHair(canvas);
     _frontCover(canvas);
+    canvas.restore();
     if (pose == CharacterPose.cheering) _armsUp(canvas);
     canvas.restore();
 
-    // اللي بيده (فوق الطاولة)
+    // الشغل اللي على الطاولة
     if (_seated) {
-      if (_laptop) {
-        _laptopProp(canvas);
-      } else {
-        _book(canvas);
+      switch (_activity) {
+        case _Activity.writing:
+          _writing(canvas);
+        case _Activity.chinRest:
+          _chinRest(canvas);
+        case _Activity.heldBook:
+          _book(canvas);
+        case _Activity.laptop:
+          _laptopProp(canvas);
       }
     }
 
@@ -328,7 +376,7 @@ class CharacterPainter extends CustomPainter {
   void _torso(Canvas canvas) {
     final path = _torsoPath;
     final b = path.getBounds();
-    canvas.drawPath(path, _roundShade(_cloth, b, light: 0.06, dark: -0.12));
+    canvas.drawPath(path, _roundShade(_cloth, b, light: 0.08, dark: -0.16));
     canvas.save();
     canvas.clipPath(path);
     // ضوء من فوق، وظل تحت الصدر
@@ -448,7 +496,7 @@ class CharacterPainter extends CustomPainter {
     final upper = _limb(shoulder, elbow, 9.6, 8.2);
     final fore = _limb(elbow, wrist, 8.2, 6.6);
     final r = Rect.fromPoints(shoulder, wrist).inflate(6);
-    if (_outfit.kind == OutfitKind.tee) {
+    if (_bareArms) {
       final skinPaint = _roundShade(_skin, r, light: 0.04, dark: -0.08);
       canvas.drawPath(fore, skinPaint);
       canvas.drawPath(upper, skinPaint);
@@ -525,21 +573,21 @@ class CharacterPainter extends CustomPainter {
     _hand(canvas, Offset(80.5 + wave * 0.4, 23.5), math.pi - 0.15, mirror: -1);
   }
 
-  /// العضد للجالس (الساعد يترسم مع الكتاب عشان يكون فوق الطاولة).
+  /// العضد للجالس (بإحداثيات الواقف؛ الكوع ينتهي على الطاولة).
   void _upperArmsSeated(Canvas canvas) {
     for (final side in const [-1.0, 1.0]) {
       final shoulder = Offset(50 + side * 19.4, 55.6);
-      final elbow = Offset(50 + side * 22.4, 79);
-      final upper = _limb(shoulder, elbow, 9.6, 8.4);
-      final r = upper.getBounds();
-      if (_outfit.kind == OutfitKind.tee) {
-        canvas.drawPath(upper, _roundShade(_skin, r, light: 0.04, dark: -0.08));
-        final sleeve = _limb(shoulder, Offset.lerp(shoulder, elbow, 0.55)!, 10.4, 9.6);
+      final raised = _activity == _Activity.chinRest && side < 0;
+      final elbow = raised ? const Offset(36.5, 86.5) : Offset(50 + side * 24.6, 85.5);
+      final r = Rect.fromPoints(shoulder, elbow).inflate(6);
+      final wide = _outfit.kind == OutfitKind.abaya ? 1.18 : 1.0;
+      if (_bareArms) {
+        canvas.drawPath(_limb(shoulder, elbow, 9.4, 8.2), _roundShade(_skin, r, light: 0.04, dark: -0.08));
+        final sleeve = _limb(shoulder, Offset.lerp(shoulder, elbow, 0.5)!, 10.4, 9.6);
         canvas.drawPath(sleeve, _roundShade(_sleeve, r));
         _rim(canvas, sleeve, alpha: 0.28);
       } else {
-        final wide = _outfit.kind == OutfitKind.abaya ? 1.18 : 1.0;
-        final u = _limb(shoulder, elbow, 9.6 * wide, 8.4 * wide);
+        final u = _limb(shoulder, elbow, 9.6 * wide, 8.6 * wide);
         canvas.drawPath(u, _roundShade(_sleeve, r));
         _rim(canvas, u, alpha: 0.28);
       }
@@ -549,7 +597,7 @@ class CharacterPainter extends CustomPainter {
   /// الساعد من الكوع لليد (فوق الطاولة).
   void _forearm(Canvas canvas, Offset elbow, Offset wrist) {
     final r = Rect.fromPoints(elbow, wrist).inflate(5);
-    if (_outfit.kind == OutfitKind.tee) {
+    if (_bareArms) {
       canvas.drawPath(_limb(elbow, wrist, 8.0, 6.6), _roundShade(_skin, r, light: 0.04, dark: -0.08));
       return;
     }
@@ -618,7 +666,7 @@ class CharacterPainter extends CustomPainter {
     for (final x in const [41.4, 58.6]) {
       canvas.drawOval(Rect.fromCenter(center: Offset(x, 31.2), width: 7.5, height: 4.4),
           Paint()
-            ..color = const Color(0xFFE0706A).withValues(alpha: mood == CharacterMood.happy ? 0.26 : 0.16)
+            ..color = const Color(0xFFE0605C).withValues(alpha: mood == CharacterMood.happy ? 0.34 : 0.22)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4));
     }
     // لمعة الجبهة
@@ -629,11 +677,11 @@ class CharacterPainter extends CustomPainter {
     canvas.restore();
 
     _face(canvas);
-    _rim(canvas, face, dx: -0.6, dy: 0.9, alpha: 0.22);
+    _rim(canvas, face, dx: -0.6, dy: 0.9, alpha: 0.12);
   }
 
   // ═══════════════ ملامح الوجه ═══════════════
-  double get _gazeY => _seated && !_laptop ? 0.55 : 0.0;
+  double get _gazeY => !_seated || _glancing ? (_glancing ? -0.35 : 0.0) : (_laptop ? 0.25 : 0.6);
 
   void _face(Canvas canvas) {
     final sad = mood == CharacterMood.sad;
@@ -642,10 +690,10 @@ class CharacterPainter extends CustomPainter {
     // الحواجب
     final browColor = _style.isCovering
         ? _mix(const Color(0xFF2B1D16), _skin, 0.15)
-        : _mix(_shade(_hair, -0.06), _skin, 0.12);
+        : _mix(_shade(_hair, -0.08), _skin, 0.06);
     for (final side in const [-1.0, 1.0]) {
       final innerLift = sad ? -1.5 : (mood == CharacterMood.focused ? 0.45 : 0.0);
-      final thick = _softFeatures ? 0.8 : 1.15;
+      final thick = _softFeatures ? 1.0 : 1.45;
       final ix = 50 + side * 2.6, ox = 50 + side * 10.2, px = 50 + side * 6.8;
       final iy = 21.2 + innerLift, oy = 21.5 + (sad ? 0.5 : 0), py = 19.6 + (sad ? -0.3 : 0);
       final brow = Path()
@@ -658,7 +706,7 @@ class CharacterPainter extends CustomPainter {
 
     // العيون
     for (final side in const [-1.0, 1.0]) {
-      _eye(canvas, 50 + side * 5.8, 25.4, side, happy: happy, sad: sad);
+      _eye(canvas, 50 + side * 6.0, 25.4, side, happy: happy, sad: sad);
     }
 
     // الأنف
@@ -707,13 +755,13 @@ class CharacterPainter extends CustomPainter {
       return;
     }
 
-    final outerX = x + side * 3.2, innerX = x - side * 3.0;
+    final outerX = x + side * 3.5, innerX = x - side * 3.2;
     final outerY = y + 0.1 + droop, innerY = y + 0.3;
     final upper = Path()
       ..moveTo(innerX, innerY)
-      ..cubicTo(x - side * 1.6, y - 2.5, x + side * 1.4, y - 2.6 + droop * 0.5, outerX, outerY);
+      ..cubicTo(x - side * 1.6, y - 2.9, x + side * 1.5, y - 3.0 + droop * 0.5, outerX, outerY);
     final eye = Path.from(upper)
-      ..cubicTo(x + side * 1.4, y + 1.9, x - side * 1.4, y + 1.9, innerX, innerY)
+      ..cubicTo(x + side * 1.5, y + 2.1, x - side * 1.5, y + 2.1, innerX, innerY)
       ..close();
 
     // بياض العين
@@ -724,14 +772,15 @@ class CharacterPainter extends CustomPainter {
     final ic = Offset(x - side * 0.15, y + 0.1 + _gazeY);
     canvas.drawCircle(
         ic,
-        1.95,
+        2.25,
         Paint()
           ..shader = RadialGradient(
             center: const Alignment(0, 0.4),
             colors: [_shade(iris, 0.16), iris, _shade(iris, -0.10)],
             stops: const [0, 0.6, 1],
-          ).createShader(Rect.fromCircle(center: ic, radius: 1.95)));
-    canvas.drawCircle(ic, 0.85, Paint()..color = const Color(0xFF0E0908));
+          ).createShader(Rect.fromCircle(center: ic, radius: 2.25)));
+    _stroke(canvas, Path()..addOval(Rect.fromCircle(center: ic, radius: 2.15)), const Color(0xFF140C08).withValues(alpha: 0.55), 0.3);
+    canvas.drawCircle(ic, 0.95, Paint()..color = const Color(0xFF0E0908));
     // ظل الجفن على العين
     canvas.drawRect(
         Rect.fromLTRB(x - 4, y - 3, x + 4, y + 2),
@@ -744,7 +793,7 @@ class CharacterPainter extends CustomPainter {
     canvas.drawCircle(Offset(ic.dx - 0.65, ic.dy - 0.75), 0.48, Paint()..color = Colors.white.withValues(alpha: 0.95));
     canvas.drawCircle(Offset(ic.dx + 0.7, ic.dy + 0.6), 0.22, Paint()..color = Colors.white.withValues(alpha: 0.5));
     // جفن نازل (يقرأ)
-    if (_gazeY > 0) {
+    if (_gazeY > 0.4) {
       final lid = Path()
         ..moveTo(innerX - 1, y - 3)
         ..lineTo(outerX + side, y - 3)
@@ -756,12 +805,12 @@ class CharacterPainter extends CustomPainter {
     canvas.restore();
 
     // الرموش والجفن العلوي
-    final lidLine = _gazeY > 0
+    final lidLine = _gazeY > 0.4
         ? (Path()
           ..moveTo(innerX, innerY)
           ..cubicTo(x - side * 1.6, y - 0.6, x + side * 1.4, y - 0.6, outerX, outerY))
         : upper;
-    _stroke(canvas, lidLine, lashColor, _softFeatures ? 0.95 : 0.75);
+    _stroke(canvas, lidLine, lashColor, _softFeatures ? 1.2 : 0.95);
     if (_softFeatures) {
       // رمش خارجي
       _stroke(canvas, Path()..moveTo(outerX, outerY)..quadraticBezierTo(outerX + side * 0.9, outerY - 0.5, outerX + side * 1.4, outerY - 1.3), lashColor, 0.55);
@@ -775,7 +824,7 @@ class CharacterPainter extends CustomPainter {
   }
 
   void _mouth(Canvas canvas) {
-    final lip = _mix(_skin, const Color(0xFFA4434C), _softFeatures ? 0.5 : 0.36);
+    final lip = _mix(_skin, const Color(0xFFB2404C), _softFeatures ? 0.55 : 0.4);
     final lipDark = _shade(lip, -0.10);
     switch (mood) {
       case CharacterMood.happy:
@@ -825,7 +874,7 @@ class CharacterPainter extends CustomPainter {
 
   // ═══════════════ الشعر وغطاء الراس ═══════════════
   Color get _coverColor => switch (_style) {
-        HairStyle.ghutra || HairStyle.shemagh => const Color(0xFFF7F5F0),
+        HairStyle.ghutra => const Color(0xFFF7F5F0),
         HairStyle.hijab => hijabTones[avatar.hairColor % hijabTones.length],
         HairStyle.cap => capTones[avatar.hairColor % capTones.length],
         _ => _hair,
@@ -861,27 +910,48 @@ class CharacterPainter extends CustomPainter {
     switch (_style) {
       case HairStyle.short:
         final p = Path()
-          ..moveTo(36.1, 26)
-          ..cubicTo(34.4, 15, 39.6, 6.2, 50.4, 6.0)
-          ..cubicTo(61, 5.8, 66.4, 13.6, 64.0, 26)
-          ..cubicTo(63.2, 22, 62.4, 19.2, 61.0, 17.4)
-          ..cubicTo(56.6, 18.2, 50.4, 16.8, 45.8, 14.4)
-          ..cubicTo(43.4, 17.0, 40.4, 18.4, 38.4, 19.0)
-          ..cubicTo(37.4, 21.0, 36.8, 23.4, 36.1, 26)
+          ..moveTo(36.0, 26)
+          ..cubicTo(34.0, 14, 39.4, 4.6, 50.4, 4.4)
+          ..cubicTo(61.4, 4.2, 66.6, 13.0, 64.0, 26)
+          ..cubicTo(63.4, 22.4, 62.6, 19.4, 61.2, 17.4)
+          ..cubicTo(56.8, 17.6, 51.0, 16.6, 46.2, 15.2)
+          ..cubicTo(43.4, 17.2, 40.6, 18.4, 38.6, 19.0)
+          ..cubicTo(37.4, 21.0, 36.8, 23.4, 36.0, 26)
           ..close();
         _castShadow(canvas, _facePath, p, const Offset(0.4, 1.4));
         canvas.drawPath(p, _hairPaint(p.getBounds()));
+        // الجوانب قصيرة (تدريج)
+        canvas.save();
+        canvas.clipPath(p);
+        for (final side in const [-1.0, 1.0]) {
+          final r = Rect.fromLTRB(side < 0 ? 34 : 58, 12, side < 0 ? 42 : 66, 27);
+          canvas.drawRect(
+              r,
+              Paint()
+                ..shader = ui.Gradient.linear(Offset(side < 0 ? 35 : 65, 0), Offset(side < 0 ? 41.5 : 58.5, 0),
+                    [_mix(_hair, _skin, 0.4), _hair.withValues(alpha: 0)]));
+        }
+        canvas.restore();
+        // خصل مرفوعة لفوق ويمين
+        for (var k = 0; k < 6; k++) {
+          final hx = 39.5 + k * 4.4;
+          final hy = 18.0 - math.sin(k / 5 * math.pi) * 2.6;
+          final tip = Offset(hx + 7.5 + k * 0.4, 5.6 + k * 0.5 + (k == 0 ? 2 : 0));
+          final clump = Path()
+            ..moveTo(hx - 2.6, hy)
+            ..quadraticBezierTo(hx - 1.0, hy - 7.0, tip.dx, tip.dy)
+            ..quadraticBezierTo(hx + 3.6, hy - 4.0, hx + 2.6, hy)
+            ..close();
+          canvas.drawPath(clump, Paint()..shader = ui.Gradient.linear(Offset(hx, hy), tip, [_shade(_hair, -0.05), _shade(_hair, 0.13)]));
+          _stroke(canvas, Path()..moveTo(hx + 2.4, hy - 0.4)..quadraticBezierTo(hx + 3.0, hy - 4.2, tip.dx - 0.6, tip.dy + 0.4),
+              _shade(_hair, -0.15).withValues(alpha: 0.7), 0.45);
+        }
         _strands(canvas, p, [
-          for (var i = 0; i < 9; i++)
+          for (var i = 0; i < 6; i++)
             Path()
-              ..moveTo(44.5 + i * 0.4, 7.4)
-              ..quadraticBezierTo(48 + i * 2.1, 9 + i * 0.4, 52 + i * 1.7, 15 + i * 0.5),
-          for (var i = 0; i < 4; i++)
-            Path()
-              ..moveTo(44 - i * 0.3, 7.6)
-              ..quadraticBezierTo(40 - i * 0.8, 11, 38.6 - i * 0.4, 17.0 + i),
-        ], sheen: const Rect.fromLTWH(41, 7, 13, 4.6));
-        // سوالف
+              ..moveTo(41 + i * 3.6, 7 + i * 0.3)
+              ..quadraticBezierTo(46 + i * 3.0, 6.5, 54 + i * 2.2, 9 + i * 0.6),
+        ], sheen: const Rect.fromLTWH(44, 6, 14, 4.4));
         for (final side in const [-1.0, 1.0]) {
           canvas.drawPath(
               Path()
@@ -890,9 +960,9 @@ class CharacterPainter extends CustomPainter {
                 ..lineTo(50 + side * 12.9, 28.4)
                 ..lineTo(50 + side * 13.7, 27.4)
                 ..close(),
-              Paint()..color = _shade(_hair, -0.02));
+              Paint()..color = _mix(_hair, _skin, 0.25));
         }
-        _rim(canvas, p, alpha: 0.5);
+        _rim(canvas, p, dx: 0.3, dy: 0.7, alpha: 0.22);
       case HairStyle.long:
         final p = Path()
           ..moveTo(50, 7.0)
@@ -919,7 +989,20 @@ class CharacterPainter extends CustomPainter {
               ..moveTo(50, 8)
               ..cubicTo(44 - i * 1.2, 9.0 + i, 38 - i * 0.6, 22, 37.2 - i * 0.7, 66),
         ], sheen: const Rect.fromLTWH(38, 9, 12, 5));
-        _stroke(canvas, Path()..moveTo(50, 7.2)..lineTo(50, 11.6), _shade(_hair, -0.12), 0.6);
+        // غرّة جانبية
+        final bang = Path()
+          ..moveTo(48.6, 11.2)
+          ..cubicTo(55.4, 12.0, 60.8, 15.6, 62.4, 23.0)
+          ..quadraticBezierTo(58.4, 17.8, 52.0, 16.8)
+          ..quadraticBezierTo(49.8, 14.8, 48.6, 11.2)
+          ..close();
+        _castShadow(canvas, _facePath, bang, const Offset(0.2, 1.0), alpha: 0.25);
+        canvas.drawPath(bang, Paint()..shader = ui.Gradient.linear(const Offset(49, 11), const Offset(62, 22), [_shade(_hair, 0.1), _shade(_hair, -0.06)]));
+        _stroke(canvas, Path()..moveTo(50, 12.4)..quadraticBezierTo(57, 14, 61.2, 20.6), _shade(_hair, -0.14).withValues(alpha: 0.6), 0.4);
+        for (var k = 0; k < 3; k++) {
+          _stroke(canvas, Path()..moveTo(34.2, 16.0 + k * 9)..quadraticBezierTo(32.2, 19.0 + k * 9, 32.6, 22.4 + k * 9), _hair.withValues(alpha: 0.5), 0.3);
+          _stroke(canvas, Path()..moveTo(65.8, 18.0 + k * 9)..quadraticBezierTo(67.8, 21.0 + k * 9, 67.4, 24.4 + k * 9), _hair.withValues(alpha: 0.5), 0.3);
+        }
         _rim(canvas, p, alpha: 0.5);
       case HairStyle.curly:
         final base = Path()
@@ -987,45 +1070,58 @@ class CharacterPainter extends CustomPainter {
       case HairStyle.hijab:
         _hijab(canvas);
       case HairStyle.ghutra:
-      case HairStyle.shemagh:
-        _ghutra(canvas, red: _style == HairStyle.shemagh);
+        _ghutra(canvas);
     }
   }
 
   void _cap(Canvas canvas) {
     final c = _coverColor;
-    // شعر قصير من الجوانب
+    // شعر قصير يطلع من الجوانب
     for (final side in const [-1.0, 1.0]) {
       canvas.drawPath(
           Path()
-            ..moveTo(50 + side * 13.9, 15)
-            ..quadraticBezierTo(50 + side * 14.6, 22, 50 + side * 13.4, 27.4)
-            ..lineTo(50 + side * 12.4, 20)
+            ..moveTo(50 + side * 14.0, 17)
+            ..quadraticBezierTo(50 + side * 14.8, 23, 50 + side * 13.4, 28.2)
+            ..lineTo(50 + side * 12.4, 21)
             ..close(),
-          Paint()..color = _shade(const Color(0xFF2A211D), 0.02));
+          Paint()..color = _shade(_hair, -0.02));
     }
     final crown = Path()
-      ..moveTo(35.4, 18.6)
-      ..cubicTo(35.0, 10.0, 41.6, 5.6, 50, 5.6)
-      ..cubicTo(58.4, 5.6, 65.0, 10.0, 64.6, 18.6)
+      ..moveTo(34.4, 19.0)
+      ..cubicTo(34.0, 9.2, 41.0, 3.4, 50, 3.4)
+      ..cubicTo(59.0, 3.4, 66.0, 9.2, 65.6, 19.0)
       ..close();
-    canvas.drawPath(crown, _roundShade(c, crown.getBounds(), light: 0.10, dark: -0.10));
-    for (final x in const [43.0, 57.0]) {
-      _stroke(canvas, Path()..moveTo(50 + (x - 50) * 0.3, 6.0)..quadraticBezierTo(x, 10, x + (x - 50) * 0.08, 18.4), _shade(c, -0.10), 0.4);
+    canvas.drawPath(crown, _roundShade(c, crown.getBounds(), light: 0.12, dark: -0.15));
+    canvas.save();
+    canvas.clipPath(crown);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(46.5, 10.5), width: 18, height: 13),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.12)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    final seam = _shade(c, -0.17);
+    _stroke(canvas, Path()..moveTo(50, 3.6)..lineTo(50, 19), seam, 0.5);
+    _stroke(canvas, Path()..moveTo(48.4, 3.8)..cubicTo(41, 6, 37.6, 12, 37.4, 19), seam, 0.45);
+    _stroke(canvas, Path()..moveTo(51.6, 3.8)..cubicTo(59, 6, 62.4, 12, 62.6, 19), seam, 0.45);
+    for (final o in const [Offset(42.4, 9.0), Offset(57.6, 9.0)]) {
+      canvas.drawCircle(o, 0.55, Paint()..color = _shade(c, -0.24));
     }
-    canvas.drawCircle(const Offset(50, 5.8), 0.9, Paint()..color = _shade(c, -0.15));
-    // الكاب يرمي ظل على الجبهة
+    canvas.restore();
+    canvas.drawCircle(const Offset(50, 3.6), 1.1, Paint()..color = _shade(c, -0.12));
+    // المظلة (منحنية لتحت)
     final brim = Path()
-      ..moveTo(33.8, 18.2)
-      ..quadraticBezierTo(50, 15.8, 66.2, 18.2)
-      ..cubicTo(68.6, 19.0, 68.2, 22.8, 65.4, 23.4)
-      ..quadraticBezierTo(50, 26.2, 34.6, 23.4)
-      ..cubicTo(31.8, 22.8, 31.4, 19.0, 33.8, 18.2)
+      ..moveTo(33.2, 17.8)
+      ..quadraticBezierTo(50, 14.8, 66.8, 17.8)
+      ..cubicTo(69.0, 18.6, 68.8, 22.2, 66.0, 23.0)
+      ..quadraticBezierTo(50, 23.8, 34.0, 23.0)
+      ..cubicTo(31.2, 22.2, 31.0, 18.6, 33.2, 17.8)
       ..close();
-    _castShadow(canvas, _facePath, brim, const Offset(0, 2.2), alpha: 0.45, blur: 1.4);
-    canvas.drawPath(brim, _vertical(_shade(c, 0.02), _shade(c, -0.16), brim.getBounds()));
-    _stroke(canvas, Path()..moveTo(34.6, 18.6)..quadraticBezierTo(50, 16.4, 65.4, 18.6), Colors.white.withValues(alpha: 0.22), 0.45);
-    _stroke(canvas, Path()..moveTo(35.2, 22.6)..quadraticBezierTo(50, 25.2, 64.8, 22.6), _shade(c, -0.24), 0.6);
+    _castShadow(canvas, _facePath, brim, const Offset(0, 2.4), alpha: 0.55, blur: 1.6);
+    canvas.drawPath(brim, _vertical(_shade(c, 0.05), _shade(c, -0.12), brim.getBounds()));
+    for (final k in const [1.3, 2.6]) {
+      _stroke(canvas, Path()..moveTo(34.6, 18.2 + k)..quadraticBezierTo(50, 15.4 + k * 1.15, 65.4, 18.2 + k), _shade(c, -0.2).withValues(alpha: 0.6), 0.3);
+    }
+    _stroke(canvas, Path()..moveTo(34.4, 22.8)..quadraticBezierTo(50, 23.8, 65.6, 22.8), const Color(0xFF1A1A1A).withValues(alpha: 0.6), 0.8);
+    _stroke(canvas, Path()..moveTo(34.4, 18.2)..quadraticBezierTo(50, 15.4, 65.6, 18.2), Colors.white.withValues(alpha: 0.25), 0.45);
     _rim(canvas, crown, alpha: 0.5);
   }
 
@@ -1033,166 +1129,379 @@ class CharacterPainter extends CustomPainter {
     final c = _coverColor;
     final outer = Path()
       ..moveTo(50, 4.6)
-      ..cubicTo(62.6, 4.6, 69.2, 14, 68.6, 27)
-      ..cubicTo(68.2, 36, 66.8, 42, 66.2, 46)
-      ..cubicTo(72.4, 50, 76.6, 56, 77.2, 66)
-      ..quadraticBezierTo(77.4, 74, 74.6, 80.5)
-      ..quadraticBezierTo(50, 87, 25.4, 80.5)
-      ..quadraticBezierTo(22.6, 74, 22.8, 66)
-      ..cubicTo(23.4, 56, 27.6, 50, 33.8, 46)
-      ..cubicTo(33.2, 42, 31.8, 36, 31.4, 27)
-      ..cubicTo(30.8, 14, 37.4, 4.6, 50, 4.6)
+      ..cubicTo(60.6, 4.6, 66.8, 11.6, 66.8, 21.0)
+      ..cubicTo(66.8, 30.0, 65.8, 37.6, 63.4, 43.6)
+      ..cubicTo(67.6, 46.0, 72.6, 49.4, 74.6, 55.0)
+      ..cubicTo(76.2, 60.0, 75.8, 70.0, 73.6, 79.0)
+      ..quadraticBezierTo(62.0, 86.0, 50.0, 85.0)
+      ..quadraticBezierTo(37.0, 84.0, 26.6, 78.0)
+      ..cubicTo(24.2, 69.0, 24.0, 60.0, 25.6, 55.0)
+      ..cubicTo(27.6, 49.4, 32.4, 46.0, 36.6, 43.6)
+      ..cubicTo(34.2, 37.6, 33.2, 30.0, 33.2, 21.0)
+      ..cubicTo(33.2, 11.6, 39.4, 4.6, 50, 4.6)
       ..close();
     final opening = Path()
-      ..moveTo(50, 12.2)
-      ..cubicTo(57.6, 12.2, 62.4, 17.4, 62.4, 24)
-      ..cubicTo(62.4, 31, 60.8, 36.4, 57.8, 39.6)
-      ..cubicTo(55.6, 41.8, 52.8, 42.8, 50, 42.8)
-      ..cubicTo(47.2, 42.8, 44.4, 41.8, 42.2, 39.6)
-      ..cubicTo(39.2, 36.4, 37.6, 31, 37.6, 24)
-      ..cubicTo(37.6, 17.4, 42.4, 12.2, 50, 12.2)
+      ..moveTo(50, 12.0)
+      ..cubicTo(57.4, 12.0, 62.0, 17.2, 62.0, 24.0)
+      ..cubicTo(62.0, 31.0, 60.4, 36.4, 57.4, 39.8)
+      ..cubicTo(55.2, 42.0, 52.6, 43.0, 50, 43.0)
+      ..cubicTo(47.4, 43.0, 44.8, 42.0, 42.6, 39.8)
+      ..cubicTo(39.6, 36.4, 38.0, 31.0, 38.0, 24.0)
+      ..cubicTo(38.0, 17.2, 42.6, 12.0, 50, 12.0)
       ..close();
     final cloth = Path.combine(PathOperation.difference, outer, opening);
-    _castShadow(canvas, _facePath, cloth, const Offset(0.3, 0.9), alpha: 0.35, blur: 1.3);
-    canvas.drawPath(cloth, _roundShade(c, cloth.getBounds(), light: 0.08, dark: -0.10));
+    _castShadow(canvas, _facePath, cloth, const Offset(0.3, 0.9), alpha: 0.4, blur: 1.2);
+    canvas.drawPath(cloth, _roundShade(c, cloth.getBounds(), light: 0.10, dark: -0.14));
     canvas.save();
     canvas.clipPath(cloth);
-    // طيات
-    final fold = Colors.black.withValues(alpha: 0.18);
-    final hi = Colors.white.withValues(alpha: 0.10);
-    _stroke(canvas, Path()..moveTo(36, 48)..quadraticBezierTo(50, 58, 64, 48), fold, 1.0);
-    _stroke(canvas, Path()..moveTo(30, 60)..quadraticBezierTo(50, 72, 70, 60), fold, 1.2);
-    _stroke(canvas, Path()..moveTo(32, 64)..quadraticBezierTo(50, 75, 68, 64), hi, 1.4);
-    _stroke(canvas, Path()..moveTo(27, 72)..quadraticBezierTo(50, 82, 73, 72), fold, 0.9);
-    _stroke(canvas, Path()..moveTo(34.5, 22)..quadraticBezierTo(33, 34, 36, 45), fold, 0.8);
-    _stroke(canvas, Path()..moveTo(65.5, 22)..quadraticBezierTo(67, 34, 64, 45), fold, 0.8);
+    canvas.drawOval(const Rect.fromLTWH(38, 5, 14, 9),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.14)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4));
+    final fold = _shade(c, -0.2).withValues(alpha: 0.7);
+    final hi = _shade(c, 0.14).withValues(alpha: 0.6);
+    // الطرف الملفوف من تحت الذقن للكتف
+    for (var k = 0; k < 4; k++) {
+      _stroke(canvas, Path()..moveTo(60 - k * 1.5, 42 + k * 2.8)..quadraticBezierTo(50.0 - k, 50 + k * 4.0, 30 + k * 0.8, 56 + k * 5), fold, 0.9);
+      _stroke(canvas, Path()..moveTo(61 - k * 1.5, 43.4 + k * 2.8)..quadraticBezierTo(51.0 - k, 51.4 + k * 4, 31 + k * 0.8, 57.4 + k * 5), hi, 0.7);
+    }
+    _stroke(canvas, Path()..moveTo(35.4, 20)..quadraticBezierTo(34.8, 32, 37.6, 42), fold, 0.8);
+    _stroke(canvas, Path()..moveTo(64.6, 20)..quadraticBezierTo(65.2, 32, 62.4, 42), fold, 0.8);
+    _stroke(canvas, Path()..moveTo(66, 46)..quadraticBezierTo(71, 60, 70, 78), fold, 1.0);
     canvas.restore();
     // طرحة داخلية عند الجبهة
-    _stroke(canvas, Path()..moveTo(39.2, 16.6)..quadraticBezierTo(50, 11.0, 60.8, 16.6), _shade(c, 0.06).withValues(alpha: 0.7), 0.9);
+    final band = Path()
+      ..moveTo(38.4, 18.4)
+      ..cubicTo(40.4, 13.6, 44.6, 12.0, 50, 12.0)
+      ..cubicTo(55.4, 12.0, 59.6, 13.6, 61.6, 18.4)
+      ..cubicTo(59.2, 15.6, 55.2, 14.2, 50, 14.2)
+      ..cubicTo(44.8, 14.2, 40.8, 15.6, 38.4, 18.4)
+      ..close();
+    canvas.drawPath(band, Paint()..color = _mix(c, const Color(0xFFF1E8DA), 0.5));
+    // دبوس
+    canvas.drawCircle(const Offset(59.6, 42.2), 0.7, Paint()..color = _mix(c, const Color(0xFFE9DFD0), 0.55));
+    canvas.drawCircle(const Offset(59.4, 42.0), 0.25, Paint()..color = Colors.white.withValues(alpha: 0.7));
     _rim(canvas, outer, alpha: 0.42);
   }
 
-  void _ghutra(Canvas canvas, {required bool red}) {
+  void _ghutra(Canvas canvas) {
     final c = _coverColor;
     final outer = Path()
-      ..moveTo(50, 3.4)
-      ..cubicTo(53, 3.8, 60, 5.4, 64.6, 9.8)
-      ..cubicTo(67.8, 13.4, 68.4, 18.6, 68.2, 24)
-      ..cubicTo(68.0, 33, 69.0, 40, 71.6, 46)
-      ..cubicTo(75.6, 50, 78.8, 58, 78.6, 70)
-      ..cubicTo(78.4, 78, 77, 84, 74.6, 88)
-      ..quadraticBezierTo(66, 91, 58.4, 87.6)
-      ..lineTo(41.6, 87.6)
-      ..quadraticBezierTo(34, 91, 25.4, 88)
-      ..cubicTo(23, 84, 21.6, 78, 21.4, 70)
-      ..cubicTo(21.2, 58, 24.4, 50, 28.4, 46)
-      ..cubicTo(31, 40, 32, 33, 31.8, 24)
-      ..cubicTo(31.6, 18.6, 32.2, 13.4, 35.4, 9.8)
-      ..cubicTo(40, 5.4, 47, 3.8, 50, 3.4)
+      ..moveTo(50, 3.0)
+      ..cubicTo(56.5, 3.2, 62.6, 5.0, 65.6, 9.2)
+      ..cubicTo(67.6, 12.4, 68.0, 17.0, 67.8, 22.6)
+      ..cubicTo(67.6, 30, 68.0, 37, 69.4, 43)
+      ..cubicTo(73.4, 47, 76.2, 52, 76.8, 58)
+      ..lineTo(77.4, 81)
+      ..lineTo(60.8, 83.4)
+      ..lineTo(39.2, 83.4)
+      ..lineTo(22.6, 81)
+      ..lineTo(23.2, 58)
+      ..cubicTo(23.8, 52, 26.6, 47, 30.6, 43)
+      ..cubicTo(32.0, 37, 32.4, 30, 32.2, 22.6)
+      ..cubicTo(32.0, 17.0, 32.4, 12.4, 34.4, 9.2)
+      ..cubicTo(37.4, 5.0, 43.5, 3.2, 50, 3.0)
       ..close();
     final opening = Path()
-      ..moveTo(50, 12.8)
-      ..cubicTo(57.8, 12.8, 62.6, 18.0, 62.6, 24.6)
-      ..cubicTo(62.6, 32, 61.4, 38, 59.4, 44)
-      ..cubicTo(58.8, 54, 61.6, 70, 64.6, 96)
-      ..lineTo(35.4, 96)
-      ..cubicTo(38.4, 70, 41.2, 54, 40.6, 44)
-      ..cubicTo(38.6, 38, 37.4, 32, 37.4, 24.6)
-      ..cubicTo(37.4, 18.0, 42.2, 12.8, 50, 12.8)
+      ..moveTo(50, 14.8)
+      ..quadraticBezierTo(55.5, 13.4, 60.6, 16.0)
+      ..cubicTo(62.2, 19.5, 62.6, 24, 62.4, 28.5)
+      ..cubicTo(62.2, 34, 61.0, 38.6, 59.0, 43.0)
+      ..cubicTo(58.6, 56, 60.6, 72, 61.8, 96)
+      ..lineTo(38.2, 96)
+      ..cubicTo(39.4, 72, 41.4, 56, 41.0, 43.0)
+      ..cubicTo(39.0, 38.6, 37.8, 34, 37.6, 28.5)
+      ..cubicTo(37.4, 24, 37.8, 19.5, 39.4, 16.0)
+      ..quadraticBezierTo(44.5, 13.4, 50, 14.8)
       ..close();
     final cloth = Path.combine(PathOperation.difference, outer, opening);
-    _castShadow(canvas, _facePath, cloth, const Offset(0.3, 1.0), alpha: 0.32, blur: 1.2);
-    canvas.drawPath(cloth, _roundShade(c, cloth.getBounds(), light: 0.0, dark: -0.12));
+    _castShadow(canvas, _facePath, cloth, const Offset(0.3, 1.0), alpha: 0.38, blur: 1.2);
+    canvas.drawPath(cloth, _roundShade(c, cloth.getBounds(), light: 0.0, dark: -0.14));
 
     canvas.save();
     canvas.clipPath(cloth);
-    if (red) {
-      // نقشة الشماغ: شبكة حمراء ومربعات عند التقاطع
-      final line = Paint()
-        ..color = const Color(0xFFB8232E).withValues(alpha: 0.55)
-        ..strokeWidth = 0.5;
-      final dot = Paint()..color = const Color(0xFFB01F2A).withValues(alpha: 0.9);
-      const step = 2.5;
-      for (var v = 0.0; v < 92; v += step) {
-        canvas.drawLine(Offset(20, v), Offset(80, v), line);
-      }
-      for (var v = 20.0; v < 80; v += step) {
-        canvas.drawLine(Offset(v, 0), Offset(v, 92), line);
-      }
-      for (var y = 0.0; y < 92; y += step * 2) {
-        for (var x = 20.0; x < 80; x += step * 2) {
-          canvas.drawRect(Rect.fromLTWH(x - 0.6, y - 0.6, 1.2, 1.2), dot);
-        }
-      }
-    }
-    // طيات وظلال
-    final fold = Colors.black.withValues(alpha: 0.16);
-    final hi = Colors.white.withValues(alpha: 0.25);
+    // ظل تحت العقال
+    canvas.drawRect(Rect.fromLTRB(30, 9, 70, 17),
+        Paint()..shader = ui.Gradient.linear(const Offset(0, 10), const Offset(0, 17), [Colors.black.withValues(alpha: 0.2), Colors.transparent]));
+    // القمة منشور: الجهة اليمين أغمق
+    canvas.drawPath(
+        Path()
+          ..moveTo(50, 3)
+          ..lineTo(70, 8)
+          ..lineTo(70, 40)
+          ..lineTo(61, 17)
+          ..lineTo(50, 14.8)
+          ..close(),
+        Paint()..color = Colors.black.withValues(alpha: 0.07));
+    final fold = Colors.black.withValues(alpha: 0.2);
+    final hi = Colors.white.withValues(alpha: 0.7);
     for (final side in const [-1.0, 1.0]) {
-      _stroke(canvas, Path()..moveTo(50 + side * 16, 26)..cubicTo(50 + side * 18, 42, 50 + side * 24, 54, 50 + side * 25, 86), fold, 1.2);
-      _stroke(canvas, Path()..moveTo(50 + side * 17.6, 30)..cubicTo(50 + side * 20, 44, 50 + side * 26.6, 56, 50 + side * 27.4, 86), hi, 1.0);
-      _stroke(canvas, Path()..moveTo(50 + side * 12.6, 44)..cubicTo(50 + side * 13, 58, 50 + side * 15, 72, 50 + side * 16.6, 88), fold, 0.9);
-      _stroke(canvas, Path()..moveTo(50 + side * 19, 50)..cubicTo(50 + side * 20, 62, 50 + side * 20.6, 74, 50 + side * 20.4, 88), fold.withValues(alpha: 0.1), 0.8);
+      _stroke(canvas, Path()..moveTo(50 + side * 14, 18)..cubicTo(50 + side * 16.6, 30, 50 + side * 19, 42, 50 + side * 21, 52)..lineTo(50 + side * 22, 81), fold, 1.0);
+      _stroke(canvas, Path()..moveTo(50 + side * 16.2, 22)..cubicTo(50 + side * 18, 34, 50 + side * 21, 46, 50 + side * 23.6, 54)..lineTo(50 + side * 24.6, 81), hi, 0.8);
+      _stroke(canvas, Path()..moveTo(50 + side * 11.2, 46)..cubicTo(50 + side * 11.6, 58, 50 + side * 13, 70, 50 + side * 13.4, 82), fold, 0.8);
     }
-    // ظل داخلي حول الوجه
+    // حافة القماش عند الوجه (سماكة)
     canvas.drawPath(
         opening,
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.22)
+          ..color = _shade(c, -0.1)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.0));
-    // ثنية القمة فوق الجبهة
-    _stroke(canvas, Path()..moveTo(50, 3.8)..quadraticBezierTo(49.4, 8.4, 50, 12.8), fold, 0.8);
-    _stroke(canvas, Path()..moveTo(46, 6.6)..quadraticBezierTo(44.6, 10, 45.4, 13.4), fold.withValues(alpha: 0.1), 0.6);
-    _stroke(canvas, Path()..moveTo(54, 6.6)..quadraticBezierTo(55.4, 10, 54.6, 13.4), fold.withValues(alpha: 0.1), 0.6);
+          ..strokeWidth = 1.8);
+    canvas.drawPath(
+        opening,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.28)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.6
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.4));
+    // خط القمة
+    _stroke(canvas, Path()..moveTo(49.6, 3.4)..quadraticBezierTo(49.2, 9, 49.6, 14.6), Colors.white.withValues(alpha: 0.55), 0.6);
+    _stroke(canvas, Path()..moveTo(50.4, 3.6)..quadraticBezierTo(50.2, 9, 50.4, 14.6), fold, 0.5);
     canvas.restore();
-    _rim(canvas, outer, alpha: 0.5);
+    _rim(canvas, outer, alpha: 0.45);
 
-    // العقال: حبلين أسود
-    void cord(Rect r, double width, double start, double sweep, double alpha) {
-      canvas.drawArc(
-          r,
-          start,
-          sweep,
-          false,
+    // العقال: حبلين، الخلف ما يطلع برا الراس
+    const rings = [Rect.fromLTWH(32.7, 7.2, 34.6, 6.0), Rect.fromLTWH(32.3, 9.4, 35.4, 6.0)];
+    canvas.save();
+    canvas.clipPath(outer);
+    for (final r in rings) {
+      canvas.drawArc(r, math.pi, math.pi, false,
           Paint()
-            ..color = const Color(0xFF141416).withValues(alpha: alpha)
+            ..color = const Color(0xFF101012)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5);
+    }
+    canvas.restore();
+    for (final r in rings) {
+      canvas.drawArc(r.shift(const Offset(0, 1.3)), 0.1, math.pi - 0.2, false,
+          Paint()
+            ..color = Colors.black.withValues(alpha: 0.3)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.8));
+    }
+    for (final r in rings) {
+      canvas.drawArc(r, -0.06, math.pi + 0.12, false,
+          Paint()
+            ..color = const Color(0xFF151517)
             ..style = PaintingStyle.stroke
             ..strokeCap = StrokeCap.round
-            ..strokeWidth = width);
-    }
-
-    for (final (cy, w) in const [(8.6, 31.0), (10.9, 32.8)]) {
-      final r = Rect.fromCenter(center: Offset(50, cy), width: w, height: 5.0);
-      cord(r, 1.1, math.pi * 1.08, math.pi * 0.84, 0.75); // الخلف
-      cord(r, 1.9, -0.08, math.pi + 0.16, 1); // الأمام
-      canvas.drawArc(
-          r.deflate(0.6),
-          math.pi * 0.25,
-          math.pi * 0.35,
-          false,
-          Paint()
-            ..color = Colors.white.withValues(alpha: 0.32)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.4);
+            ..strokeWidth = 2.2);
+      for (var a = 0.15; a < math.pi - 0.1; a += 0.15) {
+        final p = Offset(r.center.dx + math.cos(a) * r.width / 2, r.center.dy + math.sin(a) * r.height / 2);
+        canvas.drawLine(p + const Offset(-0.5, -0.6), p + const Offset(0.4, 0.3),
+            Paint()
+              ..color = Colors.white.withValues(alpha: 0.22)
+              ..strokeWidth = 0.35);
+      }
     }
   }
 
-  // ═══════════════ الكتاب واللابتوب ═══════════════
-  void _book(Canvas canvas) {
-    const coverColors = [
-      Color(0xFF7E2F26), Color(0xFF26486E), Color(0xFF2F5E3B), Color(0xFF55396E), Color(0xFF8A5A22), Color(0xFF2B2B33),
-    ];
-    final cover = coverColors[(seed + avatar.outfit) % coverColors.length];
-    final b = _breath * 0.4;
+  /// لحية مرتبة وشنب (أو ظل لحية خفيف).
+  void _facialHair(Canvas canvas) {
+    final full = _style == HairStyle.ghutra || (avatar.skin + avatar.hairColor).isEven;
+    final base = _shade(_hair, _style.isCovering ? -0.02 : 0);
+    final beard = Path()
+      ..moveTo(36.7, 24.0)
+      ..cubicTo(36.8, 30.0, 38.0, 35.0, 41.0, 38.8)
+      ..cubicTo(43.8, 42.2, 46.8, 43.6, 50, 43.6)
+      ..cubicTo(53.2, 43.6, 56.2, 42.2, 59.0, 38.8)
+      ..cubicTo(62.0, 35.0, 63.2, 30.0, 63.3, 24.0)
+      ..lineTo(61.8, 25.6)
+      ..cubicTo(61.6, 30.4, 60.2, 34.2, 57.0, 37.0)
+      ..cubicTo(55.4, 38.0, 54.2, 37.6, 53.4, 38.0)
+      ..quadraticBezierTo(50, 39.4, 46.6, 38.0)
+      ..cubicTo(45.8, 37.6, 44.6, 38.0, 43.0, 37.0)
+      ..cubicTo(39.8, 34.2, 38.4, 30.4, 38.2, 25.6)
+      ..close();
+    final alpha = full ? 1.0 : 0.3;
+    canvas.drawPath(
+        beard,
+        Paint()
+          ..shader = ui.Gradient.linear(const Offset(0, 25), const Offset(0, 44), [
+            base.withValues(alpha: alpha * 0.5),
+            base.withValues(alpha: alpha),
+          ]));
+    if (!full) return;
+    final rnd = math.Random(avatar.skin * 7 + avatar.hairColor);
+    canvas.save();
+    canvas.clipPath(beard);
+    for (var i = 0; i < 80; i++) {
+      final p = Offset(37 + rnd.nextDouble() * 26, 26 + rnd.nextDouble() * 18);
+      _stroke(canvas, Path()..moveTo(p.dx, p.dy)..lineTo(p.dx + (p.dx - 50) * 0.03, p.dy + 0.9),
+          (i.isEven ? _shade(base, 0.14) : _shade(base, -0.1)).withValues(alpha: 0.6), 0.25);
+    }
+    canvas.restore();
+    final mo = Path()
+      ..moveTo(45.4, 36.0)
+      ..cubicTo(46.4, 34.0, 48.6, 33.5, 50, 34.1)
+      ..cubicTo(51.4, 33.5, 53.6, 34.0, 54.6, 36.0)
+      ..cubicTo(53.2, 35.2, 51.4, 35.4, 50, 35.6)
+      ..cubicTo(48.6, 35.4, 46.8, 35.2, 45.4, 36.0)
+      ..close();
+    canvas.drawPath(mo, Paint()..color = base);
+    _stroke(canvas, Path()..moveTo(46.6, 34.8)..quadraticBezierTo(48.4, 34.0, 49.6, 34.4), _shade(base, 0.15).withValues(alpha: 0.6), 0.3);
+  }
 
-    // السواعد
+  // ═══════════════ الشغل على الطاولة (إحداثيات مطلقة) ═══════════════
+  static const _elbowY = 107.0;
+
+  /// نقطة على شي مسطّح على الطاولة: [u] من -1 لـ 1 بالعرض، [v] من 0 (بعيد) لـ 1 (قريب).
+  static Offset _onDesk(double cx, double u, double v, {double half = 15.2, double flare = 2.6}) =>
+      Offset(cx + u * (half + v * flare), 107.6 + v * 13.6);
+
+  Path _deskQuad(double cx, double u0, double u1, double v0, double v1, {double half = 15.2}) {
+    final a = _onDesk(cx, u0, v0, half: half), b = _onDesk(cx, u1, v0, half: half);
+    final c = _onDesk(cx, u1, v1, half: half), d = _onDesk(cx, u0, v1, half: half);
+    return Path()
+      ..moveTo(a.dx, a.dy)
+      ..lineTo(b.dx, b.dy)
+      ..lineTo(c.dx, c.dy)
+      ..lineTo(d.dx, d.dy)
+      ..close();
+  }
+
+  /// كتاب أو دفتر مفتوح ومسطّح على الطاولة.
+  void _openPages(Canvas canvas, double cx, Color cover, {required bool ruled}) {
+    final shadow = _deskQuad(cx, -1.06, 1.06, -0.02, 1.08);
+    canvas.drawPath(shadow.shift(const Offset(0.6, 1.0)),
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.4)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2));
+    canvas.drawPath(_deskQuad(cx, -1.05, 1.05, -0.03, 1.06), Paint()..color = cover);
     for (final side in const [-1.0, 1.0]) {
-      _forearm(canvas, Offset(50 + side * 22.4, 79 + b * 0.5), Offset(50 + side * 15.8, 93.2 + b));
+      final page = _deskQuad(cx, side < 0 ? -1 : 0, side < 0 ? 0 : 1, 0, 1);
+      canvas.drawPath(page, Paint()..color = side < 0 ? const Color(0xFFFBF5E8) : const Color(0xFFF4EDDD));
+      for (var v = 0.14; v < 0.92; v += 0.105) {
+        final a = _onDesk(cx, side < 0 ? -0.92 : 0.1, v), b = _onDesk(cx, side < 0 ? -0.08 : 0.92, v);
+        canvas.drawLine(a, b,
+            Paint()
+              ..color = (ruled ? const Color(0xFF8FB0D8) : const Color(0xFF9C927E)).withValues(alpha: ruled ? 0.55 : 0.6)
+              ..strokeWidth = ruled ? 0.22 : 0.42);
+      }
+    }
+    if (ruled) {
+      canvas.drawLine(_onDesk(cx, 0.16, 0), _onDesk(cx, 0.16, 1), Paint()..color = const Color(0xFFE07A7A).withValues(alpha: 0.6)..strokeWidth = 0.25);
+    }
+    // ثنية النص
+    final g0 = _onDesk(cx, 0, 0), g1 = _onDesk(cx, 0, 1);
+    canvas.drawLine(g0, g1,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.25)
+          ..strokeWidth = 1.2
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.6));
+  }
+
+  Color get _propColor {
+    const colors = [Color(0xFF7E2F26), Color(0xFF26486E), Color(0xFF2F5E3B), Color(0xFF55396E), Color(0xFF8A5A22), Color(0xFF2B2B33)];
+    return colors[(seed + avatar.outfit) % colors.length];
+  }
+
+  /// يكتب بالقلم في دفتر، ويده الثانية ماسكة الصفحة.
+  void _writing(Canvas canvas) {
+    const cx = 51.0;
+    final t = time + _offset;
+    _openPages(canvas, cx, _propColor, ruled: true);
+
+    // السطور المكتوبة تزيد مع الوقت
+    final progress = (t % 36.0) / 36.0 * 7;
+    final ink = Paint()
+      ..color = const Color(0xFF243466).withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.3;
+    Offset tip = _onDesk(cx, 0.2, 0.14);
+    for (var li = 0; li <= progress.floor() && li < 7; li++) {
+      final v = 0.14 + li * 0.105;
+      final end = li < progress.floor() ? 1.0 : progress - li;
+      final path = Path();
+      for (var k = 0; k <= 24; k++) {
+        final f = k / 24;
+        if (f > end) break;
+        final u = 0.22 + f * 0.68;
+        final pt = _onDesk(cx, u, v) + Offset(0, -0.55 + math.sin(f * 40 + li) * 0.32);
+        k == 0 ? path.moveTo(pt.dx, pt.dy) : path.lineTo(pt.dx, pt.dy);
+        tip = pt;
+      }
+      canvas.drawPath(path, ink);
+    }
+    if (!_glancing) tip += Offset(math.sin(t * 14) * 0.25, math.cos(t * 11) * 0.2);
+
+    // اليد اليسار ماسكة الصفحة
+    final lw = const Offset(37.0, 114.0);
+    _forearm(canvas, const Offset(25.4, _elbowY), lw);
+    _hand(canvas, lw, -math.pi / 2 + 0.3);
+
+    // اليد اليمين تكتب
+    final wrist = tip + const Offset(5.0, 3.8);
+    _forearm(canvas, const Offset(74.6, _elbowY), wrist);
+    // القلم
+    final penEnd = tip + const Offset(5.8, -7.8);
+    _stroke(canvas, Path()..moveTo(tip.dx, tip.dy)..lineTo(penEnd.dx, penEnd.dy), const Color(0xFF1D2747), 1.0);
+    _stroke(canvas, Path()..moveTo(tip.dx + 0.3, tip.dy - 0.4)..lineTo(penEnd.dx + 0.2, penEnd.dy), Colors.white.withValues(alpha: 0.35), 0.25);
+    canvas.drawCircle(tip, 0.35, Paint()..color = const Color(0xFFC0C4CC));
+    // أصابع ماسكة القلم
+    final paint = _roundShade(_skin, Rect.fromCircle(center: tip, radius: 6), light: 0.05, dark: -0.08);
+    canvas.drawPath(_limb(tip + const Offset(0.9, -0.6), tip + const Offset(4.4, 1.6), 1.9, 4.6), paint);
+    canvas.drawOval(Rect.fromCenter(center: tip + const Offset(4.6, 2.2), width: 5.6, height: 4.4), paint);
+    canvas.drawPath(_limb(tip + const Offset(1.4, 0.5), tip + const Offset(3.6, 3.4), 1.5, 1.9), paint);
+    _stroke(canvas, Path()..moveTo(tip.dx + 3.0, tip.dy + 0.8)..quadraticBezierTo(tip.dx + 4.6, tip.dy + 1.4, tip.dx + 6.2, tip.dy + 1.0),
+        _skinShadow.withValues(alpha: 0.55), 0.35);
+  }
+
+  /// يقرأ كتاب مسطّح وخده على يده.
+  void _chinRest(Canvas canvas) {
+    const cx = 53.0;
+    final t = time + _offset;
+    _openPages(canvas, cx, _propColor, ruled: false);
+    // قلب الصفحة
+    final cycle = (t * 1.0 + _offset * 2.3) % 9.0;
+    if (cycle < 0.9) {
+      final p = cycle / 0.9;
+      final lift = math.sin(p * math.pi) * 9;
+      final tipU = 1 - p * 2;
+      final a = _onDesk(cx, 0, 0), b = _onDesk(cx, 0, 1);
+      final c = _onDesk(cx, tipU, 1) + Offset(0, -lift), d = _onDesk(cx, tipU, 0) + Offset(0, -lift);
+      canvas.drawPath(
+          Path()
+            ..moveTo(a.dx, a.dy)
+            ..quadraticBezierTo((a.dx + d.dx) / 2, d.dy - 2, d.dx, d.dy)
+            ..lineTo(c.dx, c.dy)
+            ..quadraticBezierTo((b.dx + c.dx) / 2, c.dy - 2, b.dx, b.dy)
+            ..close(),
+          Paint()..color = const Color(0xFFFFFAEE));
+    }
+    // اليد اليمين على الصفحة
+    const rw = Offset(65.0, 115.6);
+    _forearm(canvas, const Offset(74.6, _elbowY), rw);
+    _hand(canvas, rw, math.pi / 2 - 0.35, mirror: -1);
+
+    // اليد اليسار تحت الخد
+    const elbow = Offset(36.5, 108.5);
+    const wrist = Offset(43.6, 73.0);
+    _forearm(canvas, elbow, wrist);
+    final fist = Path()..addOval(Rect.fromCenter(center: const Offset(45.0, 67.6), width: 7.2, height: 6.4));
+    canvas.save();
+    canvas.translate(45, 67.6);
+    canvas.rotate(0.35);
+    canvas.translate(-45, -67.6);
+    canvas.drawPath(fist, _roundShade(_skin, fist.getBounds(), light: 0.06, dark: -0.08));
+    for (var k = 0; k < 3; k++) {
+      _stroke(canvas, Path()..moveTo(46.6, 65.0 + k * 1.6)..quadraticBezierTo(48.4, 65.4 + k * 1.6, 48.2, 66.6 + k * 1.6), _skinShadow.withValues(alpha: 0.6), 0.35);
+    }
+    canvas.restore();
+  }
+
+  /// كتاب مرفوع، والكوعين على الطاولة.
+  void _book(Canvas canvas) {
+    final cover = _propColor;
+    final b = _breath * 0.4;
+    canvas.save();
+    canvas.translate(0, 10);
+
+    for (final side in const [-1.0, 1.0]) {
+      _forearm(canvas, Offset(50 + side * 24.6, _elbowY - 10), Offset(50 + side * 15.8, 93.2 + b));
     }
 
-    // كتلة الصفحات (تبين من فوق)
     final pages = Path()
       ..moveTo(50, 85.4 + b)
       ..quadraticBezierTo(42, 82.6 + b, 34.6, 84 + b)
@@ -1203,22 +1512,21 @@ class CharacterPainter extends CustomPainter {
       ..close();
     canvas.drawPath(pages, _vertical(const Color(0xFFFFF7E6), const Color(0xFFE3D6BC), pages.getBounds()));
 
-    // قلب الصفحة: صفحة ترتفع وتعبر
     final cycle = (time + _offset * 2.3) % 7.0;
     if (cycle < 0.8) {
       final p = cycle / 0.8;
       final tipX = 64 - p * 28;
       final lift = math.sin(p * math.pi) * 7;
-      final page = Path()
-        ..moveTo(50, 85.4 + b)
-        ..quadraticBezierTo((50 + tipX) / 2, 83 - lift + b, tipX, 84.2 - lift * 0.6 + b)
-        ..lineTo(tipX, 85.6 + b)
-        ..lineTo(50, 85.6 + b)
-        ..close();
-      canvas.drawPath(page, Paint()..color = const Color(0xFFFFF9EC));
+      canvas.drawPath(
+          Path()
+            ..moveTo(50, 85.4 + b)
+            ..quadraticBezierTo((50 + tipX) / 2, 83 - lift + b, tipX, 84.2 - lift * 0.6 + b)
+            ..lineTo(tipX, 85.6 + b)
+            ..lineTo(50, 85.6 + b)
+            ..close(),
+          Paint()..color = const Color(0xFFFFF9EC));
     }
 
-    // الغلافين (ظهر الكتاب ناحيتنا)
     for (final side in const [-1.0, 1.0]) {
       final p = Path()
         ..moveTo(50, 86 + b)
@@ -1228,7 +1536,6 @@ class CharacterPainter extends CustomPainter {
         ..close();
       final base = side < 0 ? _shade(cover, 0.04) : _shade(cover, -0.04);
       canvas.drawPath(p, _vertical(_shade(base, 0.05), _shade(base, -0.06), p.getBounds()));
-      // إطار مذهّب
       final inset = Path()
         ..moveTo(50 + side * 2, 87.4 + b)
         ..lineTo(50 + side * 13.8, 86.2 + b)
@@ -1237,7 +1544,6 @@ class CharacterPainter extends CustomPainter {
         ..close();
       _stroke(canvas, inset, const Color(0xFFD4AE62).withValues(alpha: 0.55), 0.35);
     }
-    // كعب الكتاب في النص
     canvas.drawPath(
         Path()
           ..moveTo(48.8, 86.2 + b)
@@ -1246,73 +1552,50 @@ class CharacterPainter extends CustomPainter {
           ..lineTo(48.8, 107)
           ..close(),
         _roundShade(_shade(cover, -0.08), const Rect.fromLTWH(48.8, 86, 2.4, 21)));
-    _stroke(canvas, Path()..moveTo(49.4, 87 + b)..lineTo(49.4, 106.4), Colors.white.withValues(alpha: 0.18), 0.3);
-    // ظل الكتاب على الطاولة
     canvas.drawOval(const Rect.fromLTWH(33, 105.6, 34, 3.2),
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.3)
+          ..color = Colors.black.withValues(alpha: 0.35)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2));
-
-    // الكفوف ماسكة طرف الغلاف
     for (final side in const [-1.0, 1.0]) {
       _grip(canvas, 50 + side * 15.6, 89.6 + b, side);
     }
+    canvas.restore();
   }
 
   /// يد ماسكة طرف الكتاب: ظهر الكف برا الغلاف، والأصابع ملفوفة على الغلاف.
   void _grip(Canvas canvas, double edgeX, double top, double side) {
     final r = Rect.fromLTRB(edgeX - 4, top - 1, edgeX + 5, top + 10);
     final paint = _roundShade(_skin, r, light: 0.05, dark: -0.08);
-    // ظهر الكف (برا الكتاب)
     final back = Path()
       ..moveTo(edgeX, top - 0.4)
       ..cubicTo(edgeX + side * 3.4, top - 0.6, edgeX + side * 4.6, top + 3, edgeX + side * 4.2, top + 6.4)
       ..cubicTo(edgeX + side * 3.8, top + 8.6, edgeX + side * 1.8, top + 9.4, edgeX, top + 9.0)
       ..close();
     canvas.drawPath(back, paint);
-    // الأصابع على الغلاف
     for (var k = 0; k < 4; k++) {
       final y = top + 0.9 + k * 2.15;
       final len = 3.1 - (k == 3 ? 0.6 : 0) - (k == 0 ? 0.3 : 0);
-      final f = RRect.fromLTRBR(
-        side < 0 ? edgeX - 0.4 : edgeX - len,
-        y,
-        side < 0 ? edgeX + len : edgeX + 0.4,
-        y + 1.95,
-        const Radius.circular(1),
-      );
-      canvas.drawRRect(f, paint);
-      // ظل بين الأصابع + ظفر
-      _stroke(canvas, Path()..moveTo(edgeX - side * 0.2, y + 1.95)..lineTo(edgeX - side * (len - 0.6), y + 1.95),
-          _skinShadow.withValues(alpha: 0.5), 0.3);
       canvas.drawRRect(
-          RRect.fromLTRBR(
-            side < 0 ? edgeX + len - 1.1 : edgeX - len + 0.3,
-            y + 0.4,
-            side < 0 ? edgeX + len - 0.3 : edgeX - len + 1.1,
-            y + 1.5,
-            const Radius.circular(0.4),
-          ),
-          Paint()..color = _skinLight.withValues(alpha: 0.7));
+          RRect.fromLTRBR(side < 0 ? edgeX - 0.4 : edgeX - len, y, side < 0 ? edgeX + len : edgeX + 0.4, y + 1.95, const Radius.circular(1)),
+          paint);
+      _stroke(canvas, Path()..moveTo(edgeX - side * 0.2, y + 1.95)..lineTo(edgeX - side * (len - 0.6), y + 1.95), _skinShadow.withValues(alpha: 0.5), 0.3);
     }
-    // ظل الأصابع على الغلاف
-    canvas.drawRect(Rect.fromLTRB(math.min(edgeX, edgeX - side * 3.4), top + 9.4, math.max(edgeX, edgeX - side * 3.4), top + 10.2),
-        Paint()
-          ..color = Colors.black.withValues(alpha: 0.18)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.5));
   }
 
+  /// يكتب على لابتوب (الكفوف ورا الشاشة).
   void _laptopProp(Canvas canvas) {
-    final b = _breath * 0.3;
-    // السواعد نازلة ورا الشاشة
+    final t = time + _offset;
+    canvas.save();
+    canvas.translate(0, 10.4);
     for (final side in const [-1.0, 1.0]) {
-      _forearm(canvas, Offset(50 + side * 22.4, 79 + b), Offset(50 + side * 14, 96));
+      final jitter = math.sin(t * 17 + side * 2) * 0.35;
+      _forearm(canvas, Offset(50 + side * 24.6, _elbowY - 10.4), Offset(50 + side * 12.6 + jitter, 101.5));
     }
     // ضوء الشاشة على الوجه
     canvas.drawOval(
-        const Rect.fromLTWH(34, 18, 32, 30),
+        const Rect.fromLTWH(34, 29, 32, 30),
         Paint()
-          ..color = const Color(0xFF8FB7FF).withValues(alpha: 0.10 + 0.02 * math.sin(time * 1.3 + seed))
+          ..color = const Color(0xFF8FB7FF).withValues(alpha: 0.12 + 0.02 * math.sin(time * 1.3 + seed))
           ..blendMode = BlendMode.plus
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
     final lid = Path()
@@ -1338,20 +1621,18 @@ class CharacterPainter extends CustomPainter {
             Colors.transparent,
           ], const [0, 0.35, 0.55, 0.8]));
     canvas.restore();
-    // شعار عام
     canvas.drawCircle(const Offset(50, 93.4), 2.2,
         Paint()
           ..color = Colors.white.withValues(alpha: 0.35)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.6));
-    // ضوء الشاشة يطلع من الحواف
     _stroke(canvas, Path()..moveTo(31.4, 82.8)..lineTo(68.6, 82.8), const Color(0xFFCFE0FF).withValues(alpha: 0.7), 0.5);
-    // القاعدة
     canvas.drawRRect(RRect.fromLTRBR(27.6, 105.2, 72.4, 107.4, const Radius.circular(1)),
         _vertical(const Color(0xFF9DA2AA), const Color(0xFF6E737B), const Rect.fromLTWH(27, 105, 46, 3)));
     canvas.drawOval(const Rect.fromLTWH(27, 106.4, 46, 3),
         Paint()
           ..color = Colors.black.withValues(alpha: 0.3)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.2));
+    canvas.restore();
   }
 
   @override
@@ -1361,7 +1642,8 @@ class CharacterPainter extends CustomPainter {
       old.mood != mood ||
       old.time != time ||
       old.seed != seed ||
-      old.clipBottom != clipBottom;
+      old.clipBottom != clipBottom ||
+      old.sit != sit;
 }
 
 /// ويدجت تعرض الشخصية، ولو [animate] تتحرك (رمش، تنفس، مشي...).

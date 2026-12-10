@@ -53,8 +53,8 @@ void main() {
               Character(
                 avatar: Avatar(skin: (i * 5) % 6, hair: i, hairColor: (i * 3 + 1) % 8, outfit: (i * 3) % 8),
                 width: 230,
-                pose: i.isEven ? CharacterPose.sitting : CharacterPose.standing,
-                mood: [CharacterMood.focused, CharacterMood.calm, CharacterMood.happy, CharacterMood.sad][i % 4],
+                pose: CharacterPose.sitting,
+                mood: CharacterMood.focused,
                 animate: false,
                 seed: i,
               ),

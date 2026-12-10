@@ -32,21 +32,21 @@ class Avatar {
     Color(0xFF9A5A31),
     Color(0xFFC9A06A),
     Color(0xFF8B8682),
-    Color(0xFF5C2231),
-    Color(0xFF34405E),
+    Color(0xFF7A3A1E),
+    Color(0xFF2B211C),
   ];
 
   static const hairStyles = HairStyle.values;
 
   static const outfits = <Outfit>[
-    Outfit('تيشيرت', OutfitKind.tee, Color(0xFF4F7FD9)),
-    Outfit('هودي', OutfitKind.hoodie, Color(0xFF5E8F6E)),
+    Outfit('تيشيرت', OutfitKind.tee, Color(0xFF4A6FA8)),
+    Outfit('هودي', OutfitKind.hoodie, Color(0xFF5A7F64)),
     Outfit('سويتر', OutfitKind.sweater, Color(0xFF9B4A55)),
-    Outfit('هودي', OutfitKind.hoodie, Color(0xFF7B63C7)),
+    Outfit('هودي', OutfitKind.hoodie, Color(0xFF6A5A9A)),
     Outfit('ثوب', OutfitKind.thobe, Color(0xFFF7F5EF)),
     Outfit('عباية', OutfitKind.abaya, Color(0xFF26242B)),
     Outfit('جاكيت', OutfitKind.jacket, Color(0xFF2F3E5C)),
-    Outfit('تيشيرت', OutfitKind.tee, Color(0xFFE0A93E)),
+    Outfit('تيشيرت', OutfitKind.tee, Color(0xFFC99A45)),
   ];
 
   Color get skinColor => skinTones[skin % skinTones.length];
@@ -90,14 +90,13 @@ enum HairStyle {
   bun('كعكة'),
   cap('كاب'),
   hijab('حجاب'),
-  ghutra('غترة'),
-  shemagh('شماغ');
+  ghutra('غترة');
 
   const HairStyle(this.label);
   final String label;
 
   /// أغطية الرأس تستخدم "اللون" كلون القماش بدل لون الشعر.
-  bool get isCovering => this == hijab || this == ghutra || this == shemagh;
+  bool get isCovering => this == hijab || this == ghutra;
 }
 
 enum OutfitKind { tee, hoodie, sweater, thobe, abaya, jacket }
