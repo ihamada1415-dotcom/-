@@ -362,12 +362,12 @@ class CharacterBust extends StatelessWidget {
       ),
       child: ClipOval(
         child: OverflowBox(
-          maxWidth: size * 1.35,
-          maxHeight: size * 1.35 * 1.5,
-          alignment: const Alignment(0, -0.68),
+          maxWidth: size * 2.0,
+          maxHeight: size * 2.0 * 1.5,
+          alignment: const Alignment(0, -0.9),
           child: Character(
             avatar: avatar,
-            width: size * 1.35,
+            width: size * 2.0,
             mood: CharacterMood.happy,
             animate: false,
           ),

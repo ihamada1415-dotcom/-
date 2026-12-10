@@ -36,7 +36,7 @@ class _CharacterStageState extends State<CharacterStage> {
 
   @override
   Widget build(BuildContext context) {
-    final charW = widget.height * 0.5;
+    final charW = widget.height * 0.6;
     return SizedBox(
       height: widget.height,
       child: Stack(alignment: Alignment.center, children: [
@@ -56,10 +56,10 @@ class _CharacterStageState extends State<CharacterStage> {
         Positioned(
           bottom: widget.height * 0.04,
           child: Container(
-            width: charW * 1.5,
-            height: charW * 0.32,
+            width: charW * 1.15,
+            height: charW * 0.26,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.all(Radius.elliptical(charW * 0.75, charW * 0.16)),
+              borderRadius: BorderRadius.all(Radius.elliptical(charW * 0.575, charW * 0.13)),
               gradient: const LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -70,7 +70,7 @@ class _CharacterStageState extends State<CharacterStage> {
           ),
         ),
         Positioned(
-          bottom: widget.height * 0.10,
+          bottom: widget.height * 0.06,
           child: Semantics(
             label: 'شخصيتك. اضغطها تحتفل',
             button: true,
@@ -415,10 +415,10 @@ class _HeadPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (_, c) => OverflowBox(
-          maxWidth: c.maxWidth * 1.25,
-          maxHeight: c.maxWidth * 1.25 * 1.5,
-          alignment: const Alignment(0, -0.62),
-          child: Character(avatar: avatar, width: c.maxWidth * 1.25, animate: false),
+          maxWidth: c.maxWidth * 2.2,
+          maxHeight: c.maxWidth * 2.2 * 1.5,
+          alignment: const Alignment(0, -0.955),
+          child: Character(avatar: avatar, width: c.maxWidth * 2.2, animate: false),
         ),
       );
 }
@@ -430,10 +430,10 @@ class _BodyPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
         builder: (_, c) => OverflowBox(
-          maxWidth: c.maxWidth * 0.95,
-          maxHeight: c.maxWidth * 0.95 * 1.5,
-          alignment: const Alignment(0, -0.2),
-          child: Character(avatar: avatar, width: c.maxWidth * 0.95, animate: false),
+          maxWidth: c.maxWidth * 1.45,
+          maxHeight: c.maxWidth * 1.45 * 1.5,
+          alignment: const Alignment(0, -0.62),
+          child: Character(avatar: avatar, width: c.maxWidth * 1.45, animate: false),
         ),
       );
 }

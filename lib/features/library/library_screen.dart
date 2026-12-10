@@ -690,12 +690,12 @@ class _ResultOverlay extends ConsumerWidget {
                       ),
                       child: profile == null
                           ? Center(child: Text(burned ? '🔥' : '⭐', style: const TextStyle(fontSize: 56)))
-                          : Stack(alignment: Alignment.center, children: [
+                          : Stack(alignment: Alignment.center, clipBehavior: Clip.hardEdge, children: [
                               Positioned(
-                                top: 4,
+                                top: 0,
                                 child: Character(
                                   avatar: profile.avatar,
-                                  width: 82,
+                                  width: 118,
                                   pose: burned ? CharacterPose.standing : CharacterPose.cheering,
                                   mood: burned ? CharacterMood.sad : CharacterMood.happy,
                                 ),

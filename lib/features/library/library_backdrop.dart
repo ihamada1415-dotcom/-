@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -375,7 +376,24 @@ class LibraryBackdropPainter extends CustomPainter {
   bool shouldRepaint(LibraryBackdropPainter old) => false;
 }
 
-/// الكراسي ورا الشخصيات (لصف واحد).
+List<double>? _even(List<Color> colors, List<double>? stops) =>
+    stops ?? (colors.length == 2 ? null : [for (var i = 0; i < colors.length; i++) i / (colors.length - 1)]);
+
+Paint _hGrad(Rect r, List<Color> colors, [List<double>? stops]) =>
+    Paint()..shader = ui.Gradient.linear(r.centerLeft, r.centerRight, colors, _even(colors, stops));
+
+Paint _vGrad(Rect r, List<Color> colors, [List<double>? stops]) =>
+    Paint()..shader = ui.Gradient.linear(r.topCenter, r.bottomCenter, colors, _even(colors, stops));
+
+const _mahoganyLight = Color(0xFF8E4F2E);
+const _mahogany = Color(0xFF5E2F1B);
+const _mahoganyDeep = Color(0xFF2E140B);
+const _leather = Color(0xFF6E2026);
+const _leatherDeep = Color(0xFF3A0E13);
+const _deskLeather = Color(0xFF2C4A37);
+const _gold = Color(0xFFD1A85C);
+
+/// كراسي جلد عنابي بأزرار وإطار خشب ومسامير نحاس (لصف واحد)، ورا الشخصيات.
 class ChairsPainter extends CustomPainter {
   const ChairsPainter(this.row);
   final int row;
@@ -383,37 +401,100 @@ class ChairsPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final s = SceneLayout.scaleOf(row);
-    final top = SceneLayout.tableTop(row);
+    final bottom = SceneLayout.tableTop(row) + 2;
     for (var i = 0; i < SceneLayout.seatsPerRow; i++) {
       final cx = SceneLayout.seatX(row * SceneLayout.seatsPerRow + i);
-      final w = 40 * s;
-      final h = 52 * s;
-      final back = RRect.fromRectAndCorners(
-        Rect.fromLTWH(cx - w / 2, top - h, w, h),
-        topLeft: Radius.circular(10 * s),
-        topRight: Radius.circular(10 * s),
-      );
-      canvas.drawRRect(
-          back,
-          Paint()
-            ..shader = const LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [LibraryPalette.woodLight, LibraryPalette.wood],
-            ).createShader(back.outerRect));
-      // فتحات الظهر
-      final cut = Paint()..color = LibraryPalette.woodDeep.withValues(alpha: 0.85);
-      for (var k = -1; k <= 1; k++) {
-        canvas.drawRRect(
-            RRect.fromRectAndRadius(
-                Rect.fromCenter(center: Offset(cx + k * 9 * s, top - h * 0.45), width: 4 * s, height: h * 0.5),
-                Radius.circular(2 * s)),
-            cut);
+      _chair(canvas, cx, bottom, s);
+    }
+  }
+
+  void _chair(Canvas canvas, double cx, double bottom, double s) {
+    final w = 47 * s;
+    final top = bottom - 56 * s;
+    final l = cx - w / 2, r = cx + w / 2;
+
+    // ظل الكرسي على الجدار/الأرض ورا
+    canvas.drawRRect(
+        RRect.fromLTRBR(l - 2 * s, top + 4 * s, r + 2 * s, bottom, Radius.circular(10 * s)),
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.35)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6 * s));
+
+    // الإطار الخشب بظهر جملي
+    final frame = Path()
+      ..moveTo(l, bottom)
+      ..lineTo(l, top + 12 * s)
+      ..cubicTo(l, top + 4 * s, l + 6 * s, top + 1 * s, cx - 12 * s, top + 2.5 * s)
+      ..quadraticBezierTo(cx, top - 3 * s, cx + 12 * s, top + 2.5 * s)
+      ..cubicTo(r - 6 * s, top + 1 * s, r, top + 4 * s, r, top + 12 * s)
+      ..lineTo(r, bottom)
+      ..close();
+    final fb = frame.getBounds();
+    canvas.drawPath(frame, _hGrad(fb, [_mahoganyLight, _mahogany, _mahogany, _mahoganyDeep], [0, 0.3, 0.7, 1]));
+    canvas.drawPath(
+        Path()
+          ..moveTo(l + 1.5 * s, top + 11 * s)
+          ..cubicTo(l + 1.5 * s, top + 5 * s, l + 7 * s, top + 2.4 * s, cx - 12 * s, top + 3.8 * s)
+          ..quadraticBezierTo(cx, top - 1.6 * s, cx + 12 * s, top + 3.8 * s),
+        Paint()
+          ..color = const Color(0xFFE8B98A).withValues(alpha: 0.45)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.9 * s);
+
+    // الجلد
+    final inset = 4.2 * s;
+    final panel = Path()
+      ..moveTo(l + inset, bottom)
+      ..lineTo(l + inset, top + 13 * s)
+      ..cubicTo(l + inset, top + 8 * s, l + 8 * s, top + 6 * s, cx - 11 * s, top + 7 * s)
+      ..quadraticBezierTo(cx, top + 2.4 * s, cx + 11 * s, top + 7 * s)
+      ..cubicTo(r - 8 * s, top + 6 * s, r - inset, top + 8 * s, r - inset, top + 13 * s)
+      ..lineTo(r - inset, bottom)
+      ..close();
+    final pb = panel.getBounds();
+    canvas.drawPath(panel, _hGrad(pb, [const Color(0xFF8A2E33), _leather, _leather, _leatherDeep], [0, 0.35, 0.65, 1]));
+    canvas.save();
+    canvas.clipPath(panel);
+    // أزرار التنجيد بشكل معيّن
+    final dx = 9.0 * s, dy = 8.0 * s;
+    final buttons = <Offset>[];
+    for (var k = 0; k < 7; k++) {
+      final y = top + 11 * s + k * dy;
+      final shift = k.isEven ? 0.0 : dx / 2;
+      for (var x = cx - 2 * dx + shift; x <= cx + 2 * dx + 0.1; x += dx) {
+        buttons.add(Offset(x, y));
       }
-      canvas.drawRRect(
-          RRect.fromRectAndRadius(Rect.fromLTWH(cx - w / 2 + 3 * s, top - h + 2 * s, w - 6 * s, 3 * s),
-              Radius.circular(2 * s)),
-          Paint()..color = Colors.white.withValues(alpha: 0.15));
+    }
+    final crease = Paint()
+      ..color = _leatherDeep.withValues(alpha: 0.75)
+      ..strokeWidth = 0.7 * s
+      ..style = PaintingStyle.stroke;
+    final sheen = Paint()
+      ..color = const Color(0xFFE0898A).withValues(alpha: 0.22)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.6 * s);
+    for (final b in buttons) {
+      // الجلد منفوخ بين الأزرار
+      canvas.drawOval(Rect.fromCenter(center: b + Offset(-1.4 * s, -dy / 2 + 0.6 * s), width: 5 * s, height: 3 * s), sheen);
+      canvas.drawLine(b, b + Offset(dx / 2, dy), crease);
+      canvas.drawLine(b, b + Offset(-dx / 2, dy), crease);
+    }
+    for (final b in buttons) {
+      canvas.drawCircle(b, 1.1 * s, Paint()..color = _leatherDeep);
+      canvas.drawCircle(b - Offset(0.3 * s, 0.3 * s), 0.45 * s, Paint()..color = const Color(0xFFB7585C).withValues(alpha: 0.8));
+    }
+    // يغمق تحت عند الطاولة
+    canvas.drawRect(pb, _vGrad(pb, [Colors.transparent, Colors.transparent, Colors.black.withValues(alpha: 0.45)], const [0, 0.55, 1]));
+    canvas.restore();
+
+    // مسامير نحاس على حافة الجلد
+    final metrics = panel.computeMetrics().first;
+    final brass = Paint()..color = const Color(0xFFC9A05A);
+    final shine = Paint()..color = const Color(0xFFFFF0C8).withValues(alpha: 0.85);
+    for (var d = 0.0; d < metrics.length; d += 2.6 * s) {
+      final t = metrics.getTangentForOffset(d);
+      if (t == null || t.position.dy > bottom - 1) continue;
+      canvas.drawCircle(t.position, 0.75 * s, brass);
+      canvas.drawCircle(t.position - Offset(0.25 * s, 0.25 * s), 0.28 * s, shine);
     }
   }
 
@@ -421,7 +502,8 @@ class ChairsPainter extends CustomPainter {
   bool shouldRepaint(ChairsPainter old) => old.row != row;
 }
 
-/// الطاولة (لصف واحد) مع لمبات المكتب.
+/// طاولة قراءة ماهوجني لصف واحد: سطح مصقول، جلد أخضر قدام كل كرسي، حافة
+/// ومريلة بحشوات، وأرجل مخروطة. ينرسم قبل الشخصيات.
 class TablePainter extends CustomPainter {
   const TablePainter(this.row, {this.lampGlow = 1});
   final int row;
@@ -433,69 +515,308 @@ class TablePainter extends CustomPainter {
     final top = SceneLayout.tableTop(row);
     final l = SceneLayout.tableLeft(row);
     final r = SceneLayout.tableRight(row);
-    final t = SceneLayout.tableThickness(row);
+    final depth = SceneLayout.tableDepth(row);
+    final flare = SceneLayout.tableFlare(row);
+    final near = top + depth;
+    final edge = 4 * s;
+    final apronH = 16 * s;
+    final apronTop = near + edge;
+    final apronBottom = apronTop + apronH;
+    final floor = apronBottom + 38 * s;
 
-    // ضوء اللمبات على سطح الطاولة
-    for (final x in [l + (r - l) * 0.25, l + (r - l) * 0.75]) {
-      canvas.drawOval(
-        Rect.fromCenter(center: Offset(x, top + 2), width: 170 * s, height: 26 * s),
-        Paint()
-          ..shader = RadialGradient(colors: [
-            LibraryPalette.lamp.withValues(alpha: 0.30 * lampGlow),
-            LibraryPalette.lamp.withValues(alpha: 0),
-          ]).createShader(Rect.fromCenter(center: Offset(x, top + 2), width: 170 * s, height: 26 * s)),
-      );
-    }
-
-    // السطح
-    final surface = RRect.fromRectAndRadius(Rect.fromLTRB(l, top, r, top + 9 * s), Radius.circular(4 * s));
-    canvas.drawRRect(
-        surface,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFB07A4E), LibraryPalette.woodWarm],
-          ).createShader(surface.outerRect));
-    // الواجهة
-    final front = Rect.fromLTRB(l + 2 * s, top + 9 * s, r - 2 * s, top + t);
-    canvas.drawRect(
-        front,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [LibraryPalette.wood, Color(0xFF3E271B)],
-          ).createShader(front));
-    // عروق الخشب
-    final grain = Paint()
-      ..color = Colors.black.withValues(alpha: 0.12)
-      ..strokeWidth = 1;
-    for (var k = 0; k < 3; k++) {
-      final y = front.top + 5 * s + k * 6 * s;
-      canvas.drawLine(Offset(front.left + 10 + k * 30, y), Offset(front.right - 20 - k * 40, y), grain);
-    }
-    canvas.drawLine(Offset(l + 4, top + 1), Offset(r - 4, top + 1),
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.22)
-          ..strokeWidth = 1.2);
-
-    // الأرجل
-    for (final x in [l + 14 * s, r - 26 * s]) {
-      canvas.drawRect(Rect.fromLTWH(x, top + t, 12 * s, 46 * s), Paint()..color = const Color(0xFF3A2418));
-    }
-    // ظل تحت الطاولة
+    // ظل على الأرض
     canvas.drawOval(
-      Rect.fromLTRB(l - 6, top + t + 30 * s, r + 6, top + t + 58 * s),
+      Rect.fromLTRB(l - 10 * s, floor - 16 * s, r + 10 * s, floor + 8 * s),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.28)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+        ..color = Colors.black.withValues(alpha: 0.4)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 10 * s),
     );
 
+    // الأرجل الخلفية (أغمق وأقصر)
+    for (final x in [l + 16 * s, r - 16 * s]) {
+      _leg(canvas, x, apronBottom - 6 * s, floor - 10 * s, s * 0.8, dark: true);
+    }
+    // الأرجل الأمامية
+    for (final x in [l - flare + 12 * s, (l + r) / 2, r + flare - 12 * s]) {
+      _leg(canvas, x, apronBottom, floor, s);
+    }
+
+    // المريلة (الواجهة)
+    final apron = Rect.fromLTRB(l - flare + 2 * s, apronTop, r + flare - 2 * s, apronBottom);
+    canvas.drawRect(apron, _vGrad(apron, [const Color(0xFF4A2414), _mahoganyDeep]));
+    // حشوات قدام كل كرسي
+    for (var i = 0; i < SceneLayout.seatsPerRow; i++) {
+      final cx = SceneLayout.seatX(row * SceneLayout.seatsPerRow + i);
+      final pr = Rect.fromCenter(center: Offset(cx, apron.center.dy - 0.5 * s), width: 40 * s, height: apronH - 6 * s);
+      canvas.drawRect(pr, _vGrad(pr, [const Color(0xFF3A1A0E), const Color(0xFF552A17)]));
+      canvas.drawLine(pr.topLeft, pr.topRight, Paint()..color = Colors.black.withValues(alpha: 0.5)..strokeWidth = 0.8 * s);
+      canvas.drawLine(pr.bottomLeft, pr.bottomRight, Paint()..color = const Color(0xFFB0714A).withValues(alpha: 0.45)..strokeWidth = 0.7 * s);
+      // مقبض درج نحاس
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: pr.center, width: 7 * s, height: 1.6 * s), Radius.circular(0.8 * s)),
+          Paint()..color = const Color(0xFFC9A05A));
+      canvas.drawLine(pr.center + Offset(-3 * s, -0.3 * s), pr.center + Offset(3 * s, -0.3 * s),
+          Paint()..color = const Color(0xFFFFF0C8).withValues(alpha: 0.7)..strokeWidth = 0.4 * s);
+    }
+    // حلية تحت المريلة
+    canvas.drawRect(Rect.fromLTRB(apron.left - 1 * s, apronBottom - 2 * s, apron.right + 1 * s, apronBottom),
+        Paint()..color = const Color(0xFF6E3820));
+    canvas.drawLine(Offset(apron.left, apronBottom - 2 * s), Offset(apron.right, apronBottom - 2 * s),
+        Paint()..color = const Color(0xFFC98A5C).withValues(alpha: 0.5)..strokeWidth = 0.6 * s);
+
+    // سماكة الحافة القريبة
+    final lip = Rect.fromLTRB(l - flare, near, r + flare, apronTop);
+    canvas.drawRRect(RRect.fromRectAndCorners(lip, bottomLeft: Radius.circular(2 * s), bottomRight: Radius.circular(2 * s)),
+        _vGrad(lip, [const Color(0xFF9A5A36), const Color(0xFF5A2C18)]));
+
+    // السطح
+    final surface = Path()
+      ..moveTo(l, top)
+      ..lineTo(r, top)
+      ..lineTo(r + flare, near)
+      ..lineTo(l - flare, near)
+      ..close();
+    final sb = surface.getBounds();
+    canvas.drawPath(surface, _vGrad(sb, [const Color(0xFF4A2414), const Color(0xFF7A3F23), const Color(0xFF8C4B2B)], const [0, 0.6, 1]));
+    canvas.save();
+    canvas.clipPath(surface);
+    // عروق الخشب
+    final rnd = math.Random(row * 31 + 7);
+    for (var k = 0; k < 26; k++) {
+      final y = top + rnd.nextDouble() * depth;
+      final amp = 0.3 + rnd.nextDouble() * 0.8;
+      final p = Path()..moveTo(l - flare, y);
+      for (var x = l - flare; x <= r + flare; x += 12) {
+        p.lineTo(x, y + math.sin(x * 0.04 + k) * amp);
+      }
+      canvas.drawPath(
+          p,
+          Paint()
+            ..color = (k.isEven ? Colors.black : const Color(0xFFE0A070)).withValues(alpha: 0.05 + rnd.nextDouble() * 0.07)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.4 + rnd.nextDouble() * 0.6);
+    }
+    // انعكاس الشباك على الخشب المصقول
+    canvas.drawOval(Rect.fromCenter(center: Offset(SceneLayout.width / 2, top + depth * 0.3), width: 120 * s, height: depth * 0.5),
+        Paint()
+          ..color = const Color(0xFFBFD3FF).withValues(alpha: 0.07)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 6 * s));
+    // جلد الكتابة الأخضر قدام كل كرسي
+    for (var i = 0; i < SceneLayout.seatsPerRow; i++) {
+      final cx = SceneLayout.seatX(row * SceneLayout.seatsPerRow + i);
+      final y0 = top + 2.6 * s, y1 = near - 3 * s;
+      final w0 = 40 * s, w1 = 43 * s;
+      final pad = Path()
+        ..moveTo(cx - w0 / 2, y0)
+        ..lineTo(cx + w0 / 2, y0)
+        ..lineTo(cx + w1 / 2, y1)
+        ..lineTo(cx - w1 / 2, y1)
+        ..close();
+      canvas.drawPath(pad, _vGrad(pad.getBounds(), [const Color(0xFF223A2C), _deskLeather, const Color(0xFF35573F)]));
+      final tool = Path()
+        ..moveTo(cx - w0 / 2 + 2 * s, y0 + 1.4 * s)
+        ..lineTo(cx + w0 / 2 - 2 * s, y0 + 1.4 * s)
+        ..lineTo(cx + w1 / 2 - 2 * s, y1 - 1.4 * s)
+        ..lineTo(cx - w1 / 2 + 2 * s, y1 - 1.4 * s)
+        ..close();
+      canvas.drawPath(tool, Paint()..color = _gold.withValues(alpha: 0.45)..style = PaintingStyle.stroke..strokeWidth = 0.45 * s);
+    }
+    // بقع ضوء اللمبات
+    for (final x in SceneLayout.lampXs(row)) {
+      final rect = Rect.fromCenter(center: Offset(x, top + depth * 0.55), width: 110 * s, height: depth * 2.2);
+      canvas.drawOval(
+        rect,
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..shader = RadialGradient(colors: [
+            const Color(0xFFFFC978).withValues(alpha: 0.32 * lampGlow),
+            const Color(0xFFFFC978).withValues(alpha: 0),
+          ]).createShader(rect),
+      );
+    }
+    // ظل الشخصيات والكراسي على الطرف البعيد
+    canvas.drawRect(Rect.fromLTRB(l - flare, top, r + flare, top + depth * 0.45),
+        _vGrad(Rect.fromLTRB(0, top, 1, top + depth * 0.45), [Colors.black.withValues(alpha: 0.35), Colors.transparent]));
+    canvas.restore();
+    // لمعة الحافة القريبة
+    canvas.drawLine(Offset(l - flare + 2, near), Offset(r + flare - 2, near),
+        Paint()
+          ..color = const Color(0xFFFFD9A8).withValues(alpha: 0.55)
+          ..strokeWidth = 0.9 * s);
+    canvas.drawLine(Offset(l + 2, top + 0.3), Offset(r - 2, top + 0.3),
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.4)
+          ..strokeWidth = 0.8 * s);
+  }
+
+  void _leg(Canvas canvas, double x, double y0, double y1, double s, {bool dark = false}) {
+    final h = y1 - y0;
+    final w = 7.5 * s;
+    final p = Path()
+      ..moveTo(x - w * 0.6, y0)
+      ..lineTo(x + w * 0.6, y0)
+      ..cubicTo(x + w * 0.5, y0 + h * 0.15, x + w * 0.85, y0 + h * 0.3, x + w * 0.7, y0 + h * 0.45)
+      ..cubicTo(x + w * 0.4, y0 + h * 0.6, x + w * 0.35, y0 + h * 0.85, x + w * 0.42, y1 - 2 * s)
+      ..lineTo(x + w * 0.55, y1)
+      ..lineTo(x - w * 0.55, y1)
+      ..lineTo(x - w * 0.42, y1 - 2 * s)
+      ..cubicTo(x - w * 0.35, y0 + h * 0.85, x - w * 0.4, y0 + h * 0.6, x - w * 0.7, y0 + h * 0.45)
+      ..cubicTo(x - w * 0.85, y0 + h * 0.3, x - w * 0.5, y0 + h * 0.15, x - w * 0.6, y0)
+      ..close();
+    final b = p.getBounds();
+    canvas.drawPath(
+        p,
+        dark
+            ? _hGrad(b, [const Color(0xFF3A1A0E), const Color(0xFF1E0C06)])
+            : _hGrad(b, [_mahoganyLight, _mahogany, _mahoganyDeep], const [0, 0.4, 1]));
+    // حلقات الخراطة
+    for (final t in const [0.12, 0.47]) {
+      canvas.drawLine(Offset(x - w * 0.55, y0 + h * t), Offset(x + w * 0.55, y0 + h * t),
+          Paint()..color = Colors.black.withValues(alpha: 0.35)..strokeWidth = 0.6 * s);
+    }
   }
 
   @override
   bool shouldRepaint(TablePainter old) => old.row != row || old.lampGlow != lampGlow;
+}
+
+/// لمبات المكتب الخضراء (البنكر) وكتب على أطراف الطاولة. تنرسم بعد الشخصيات.
+class DeskLampsPainter extends CustomPainter {
+  const DeskLampsPainter(this.row, {this.glow = 1});
+  final int row;
+  final double glow;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = SceneLayout.scaleOf(row);
+    final top = SceneLayout.tableTop(row);
+    final depth = SceneLayout.tableDepth(row);
+    final base = top + depth * 0.42;
+
+    _bookStack(canvas, SceneLayout.tableLeft(row) + 8 * s, top + depth * 0.62, s, 0);
+    _bookStack(canvas, SceneLayout.tableRight(row) - 8 * s, top + depth * 0.62, s, 1);
+
+    for (final x in SceneLayout.lampXs(row)) {
+      _lamp(canvas, x, base, s * 0.82);
+    }
+  }
+
+  void _lamp(Canvas canvas, double x, double base, double s) {
+    const brass = Color(0xFFC79A4E);
+    const brassDark = Color(0xFF7A5524);
+    // ظل القاعدة
+    canvas.drawOval(Rect.fromCenter(center: Offset(x, base + 1 * s), width: 18 * s, height: 3.2 * s),
+        Paint()..color = Colors.black.withValues(alpha: 0.45)..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.5 * s));
+    // القاعدة
+    final plinth = RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(x, base - 1.4 * s), width: 14 * s, height: 3.4 * s), Radius.circular(1.6 * s));
+    canvas.drawRRect(plinth, _hGrad(plinth.outerRect, [const Color(0xFFF2D49A), brass, brassDark], const [0, 0.35, 1]));
+    final dome = Rect.fromCenter(center: Offset(x, base - 3.4 * s), width: 8 * s, height: 3 * s);
+    canvas.drawOval(dome, _hGrad(dome, [const Color(0xFFF2D49A), brass, brassDark]));
+    // العمود
+    final stemTop = base - 19 * s;
+    final stem = Rect.fromLTRB(x - 0.8 * s, stemTop, x + 0.8 * s, base - 4 * s);
+    canvas.drawRect(stem, _hGrad(stem, [const Color(0xFFF2D49A), brassDark]));
+    // حامل الغطا
+    canvas.drawArc(Rect.fromCenter(center: Offset(x, stemTop + 1 * s), width: 12 * s, height: 4 * s), 0, math.pi, false,
+        Paint()..color = brassDark..style = PaintingStyle.stroke..strokeWidth = 0.7 * s);
+
+    // الغطا الأخضر
+    final y = stemTop - 0.5 * s;
+    final shade = Path()
+      ..moveTo(x - 12 * s, y + 1.5 * s)
+      ..cubicTo(x - 11.5 * s, y - 5 * s, x - 6 * s, y - 7.2 * s, x, y - 7.2 * s)
+      ..cubicTo(x + 6 * s, y - 7.2 * s, x + 11.5 * s, y - 5 * s, x + 12 * s, y + 1.5 * s)
+      ..quadraticBezierTo(x, y + 3.2 * s, x - 12 * s, y + 1.5 * s)
+      ..close();
+    final sb = shade.getBounds();
+    canvas.drawPath(shade, _hGrad(sb, [const Color(0xFF2F8A5E), const Color(0xFF17633F), const Color(0xFF0B3A24)], const [0, 0.4, 1]));
+    // لمعة الزجاج
+    canvas.drawPath(
+        Path()
+          ..moveTo(x - 9 * s, y - 2.6 * s)
+          ..quadraticBezierTo(x - 5 * s, y - 6.2 * s, x + 2 * s, y - 6.4 * s),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.55)
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = 0.9 * s);
+    // الحافة السفلية منوّرة من الداخل
+    canvas.drawPath(
+        Path()
+          ..moveTo(x - 11.6 * s, y + 1.6 * s)
+          ..quadraticBezierTo(x, y + 3.3 * s, x + 11.6 * s, y + 1.6 * s),
+        Paint()
+          ..color = const Color(0xFFFFE6A8)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1 * s);
+    // السلسلة
+    canvas.drawLine(Offset(x + 6 * s, y + 2.4 * s), Offset(x + 6 * s, y + 7 * s), Paint()..color = brass..strokeWidth = 0.35 * s);
+    canvas.drawCircle(Offset(x + 6 * s, y + 7.4 * s), 0.7 * s, Paint()..color = brass);
+
+    // توهج دافي (يوصل للشخصيات اللي جنب)
+    final g = Rect.fromCircle(center: Offset(x, y + 4 * s), radius: 46 * s);
+    canvas.drawCircle(
+        g.center,
+        g.width / 2,
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..shader = RadialGradient(colors: [
+            const Color(0xFFFFB85C).withValues(alpha: 0.20 * glow),
+            const Color(0xFFFFB85C).withValues(alpha: 0.05 * glow),
+            const Color(0xFFFFB85C).withValues(alpha: 0),
+          ], stops: const [0, 0.45, 1]).createShader(g));
+    // مخروط الضوء للطاولة
+    final cone = Path()
+      ..moveTo(x - 11 * s, y + 2 * s)
+      ..lineTo(x + 11 * s, y + 2 * s)
+      ..lineTo(x + 22 * s, base + 2 * s)
+      ..lineTo(x - 22 * s, base + 2 * s)
+      ..close();
+    canvas.drawPath(
+        cone,
+        Paint()
+          ..blendMode = BlendMode.plus
+          ..shader = ui.Gradient.linear(Offset(x, y), Offset(x, base), [
+            const Color(0xFFFFD08A).withValues(alpha: 0.18 * glow),
+            const Color(0xFFFFD08A).withValues(alpha: 0.02),
+          ]));
+  }
+
+  void _bookStack(Canvas canvas, double x, double y, double s, int variant) {
+    const colors = [
+      [Color(0xFF7E2F26), Color(0xFF26486E), Color(0xFF8A6A2E)],
+      [Color(0xFF2F5E3B), Color(0xFF55396E), Color(0xFF7E2F26)],
+    ];
+    canvas.drawOval(Rect.fromCenter(center: Offset(x, y + 1 * s), width: 22 * s, height: 3 * s),
+        Paint()..color = Colors.black.withValues(alpha: 0.4)..maskFilter = MaskFilter.blur(BlurStyle.normal, 1.4 * s));
+    var yy = y;
+    final widths = [19.0, 16.5, 17.5];
+    final heights = [3.6, 3.0, 3.4];
+    for (var k = 0; k < 3; k++) {
+      final w = widths[k] * s, h = heights[k] * s;
+      final dx = (k == 1 ? 1.4 : (k == 2 ? -0.8 : 0)) * s * (variant == 0 ? 1 : -1);
+      final r = Rect.fromLTWH(x - w / 2 + dx, yy - h, w, h);
+      final c = colors[variant][k];
+      canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(0.8 * s)), _vGrad(r, [Color.lerp(c, Colors.white, 0.12)!, Color.lerp(c, Colors.black, 0.3)!]));
+      // الصفحات على الجنب
+      final pages = Rect.fromLTRB(r.right - 2 * s, r.top + 0.6 * s, r.right - 0.4 * s, r.bottom - 0.6 * s);
+      canvas.drawRect(pages, Paint()..color = const Color(0xFFEFE3C6));
+      canvas.drawLine(Offset(r.left + 2 * s, r.center.dy), Offset(r.left + 6 * s, r.center.dy),
+          Paint()..color = _gold.withValues(alpha: 0.7)..strokeWidth = 0.5 * s);
+      yy -= h;
+    }
+    if (variant == 1) {
+      // كوب قهوة فوق الكتب مع بخار
+      final cup = RRect.fromRectAndCorners(Rect.fromLTWH(x - 3.6 * s, yy - 7 * s, 7.2 * s, 7 * s),
+          bottomLeft: Radius.circular(2 * s), bottomRight: Radius.circular(2 * s));
+      canvas.drawRRect(cup, _hGrad(cup.outerRect, [const Color(0xFFF4EEE4), const Color(0xFFBFB6A8)]));
+      canvas.drawArc(Rect.fromLTWH(x + 2.6 * s, yy - 5.6 * s, 3.6 * s, 3.6 * s), -math.pi / 2, math.pi, false,
+          Paint()..color = const Color(0xFFD8D0C2)..style = PaintingStyle.stroke..strokeWidth = 0.9 * s);
+      canvas.drawOval(Rect.fromLTWH(x - 3.4 * s, yy - 7.6 * s, 6.8 * s, 1.6 * s), Paint()..color = const Color(0xFF3A2214));
+    }
+  }
+
+  @override
+  bool shouldRepaint(DeskLampsPainter old) => old.row != row || old.glow != glow;
 }
 
 /// الطبقة المتحركة: لمبات معلقة تتوهج، نجوم ترمش، غبار يطفو بالضوء.

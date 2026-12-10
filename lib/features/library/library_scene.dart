@@ -259,6 +259,9 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
       children.add(Positioned.fill(
         child: RepaintBoundary(child: CustomPaint(painter: ChairsPainter(row))),
       ));
+      children.add(Positioned.fill(
+        child: RepaintBoundary(child: CustomPaint(painter: TablePainter(row))),
+      ));
       final inRow = _occupants.values.where((o) => o.row == row).toList()
         // اللي يمشي يمر ورا الجالسين
         ..sort((a, b) {
@@ -284,6 +287,7 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
                 mood: r.mood,
                 time: _now,
                 seed: o.seat.index + o.seat.uid.hashCode % 7,
+                clipBottom: r.pose == CharacterPose.sitting ? null : SceneLayout.clipLineFor(row, r.top),
               ),
             ),
           ),
@@ -291,7 +295,7 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
         tags.add(_tagFor(o, r.x, r.top, r.alpha));
       }
       children.add(Positioned.fill(
-        child: CustomPaint(painter: TablePainter(row, lampGlow: glow)),
+        child: CustomPaint(painter: DeskLampsPainter(row, glow: glow)),
       ));
     }
 

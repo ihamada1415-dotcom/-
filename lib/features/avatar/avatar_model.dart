@@ -16,23 +16,24 @@ class Avatar {
   final int outfit;
 
   static const skinTones = <Color>[
-    Color(0xFFFFE3CF),
-    Color(0xFFF6CDA8),
-    Color(0xFFE3AD82),
-    Color(0xFFC68B5E),
-    Color(0xFF9A6440),
-    Color(0xFF6B4129),
+    Color(0xFFF6DCC8),
+    Color(0xFFEBC4A2),
+    Color(0xFFD7A27B),
+    Color(0xFFB77D55),
+    Color(0xFF8C5738),
+    Color(0xFF5F3B26),
   ];
 
+  /// ألوان شعر طبيعية، وآخر لونين مصبوغة.
   static const hairColors = <Color>[
-    Color(0xFF2A2321),
-    Color(0xFF5B3A26),
-    Color(0xFF9A5B2E),
-    Color(0xFFD9A35B),
-    Color(0xFF8E3B3B),
-    Color(0xFF3D4C7A),
-    Color(0xFF5E7A5A),
-    Color(0xFFB7A9C9),
+    Color(0xFF1C1716),
+    Color(0xFF3B2619),
+    Color(0xFF6A4128),
+    Color(0xFF9A5A31),
+    Color(0xFFC9A06A),
+    Color(0xFF8B8682),
+    Color(0xFF5C2231),
+    Color(0xFF34405E),
   ];
 
   static const hairStyles = HairStyle.values;

@@ -19,7 +19,7 @@ class SceneLayout {
   static double scaleOf(int row) => row == 0 ? 0.84 : 1.0;
 
   /// عرض الشخصية بالصف.
-  static double charWidth(int row) => 68 * scaleOf(row);
+  static double charWidth(int row) => 92 * scaleOf(row);
   static double charHeight(int row) => charWidth(row) * 1.5;
 
   static double tableTop(int row) => row == 0 ? 434.0 : 604.0;
@@ -35,11 +35,27 @@ class SceneLayout {
     return l + (r - l) * i / (seatsPerRow - 1);
   }
 
-  /// أعلى الشخصية وهي جالسة: الطاولة تغطي من تحت الكتاب.
+  /// عمق سطح الطاولة الظاهر (من الطرف البعيد للقريب).
+  static double tableDepth(int row) => 20 * scaleOf(row);
+
+  /// الطرف القريب أعرض شوي (منظور).
+  static double tableFlare(int row) => 5 * scaleOf(row);
+
+  /// أعلى الشخصية وهي جالسة: طرف الطاولة البعيد يقطعها عند الخصر
+  /// (السطر 104 من 150 في رسام الشخصية).
   static double sitTop(int seatIndex) {
     final row = rowOf(seatIndex);
-    return tableTop(row) - charHeight(row) * (114 / 150);
+    return tableTop(row) - charHeight(row) * (104 / 150);
   }
+
+  /// وين يقطع طرف الطاولة شخصية أعلاها [top]، بوحدات رسام الشخصية.
+  static double clipLineFor(int row, double top) => (tableTop(row) - top) / charHeight(row) * 150;
+
+  /// مكان لمبات المكتب: بين كل كرسيين.
+  static List<double> lampXs(int row) => [
+        for (final i in const [0, 2, 4])
+          (seatX(row * seatsPerRow + i) + seatX(row * seatsPerRow + i + 1)) / 2,
+      ];
 
   /// كم ترتفع لما توقف.
   static double standLift(int row) => charHeight(row) * 0.13;
