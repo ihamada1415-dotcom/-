@@ -1,0 +1,67 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // العملات وإجمالي الدقائق يكتبها السيرفر بس
+    function validProfile(d) {
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 14
+        && d.avatar is map;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create: if isMe(uid) && validProfile(request.resource.data)
+        && !request.resource.data.keys().hasAny(['coins', 'totalFocusMin']);
+      allow update: if isMe(uid) && validProfile(request.resource.data)
+        && !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['coins', 'totalFocusMin']);
+    }
+
+    match /rooms/{roomId} {
+      allow read: if signedIn();
+      allow create: if signedIn() && (
+        (roomId.matches('public-[0-9]+') && request.resource.data.type == 'public')
+        || (request.resource.data.type == 'private'
+            && request.resource.data.ownerUid == request.auth.uid
+            && request.resource.data.code is string
+            && request.resource.data.code.size() == 6)
+      );
+      allow delete: if signedIn() && resource.data.type == 'private'
+        && resource.data.ownerUid == request.auth.uid;
+
+      // كل كرسي = مستند رقمه من 0 إلى 11. كل واحد يتحكم بكرسيه بس.
+      match /seats/{seat} {
+        allow read: if signedIn();
+        allow create: if seat.matches('([0-9]|1[01])')
+          && isMe(request.resource.data.uid)
+          && request.resource.data.state == 'sitting';
+        allow update: if isMe(resource.data.uid) && isMe(request.resource.data.uid)
+          && request.resource.data.state in ['sitting', 'leaving', 'celebrating'];
+        allow delete: if isMe(resource.data.uid);
+      }
+    }
+
+    match /sessions/{sessionId} {
+      allow read: if isMe(resource.data.uid);
+      allow create: if isMe(request.resource.data.uid)
+        && request.resource.data.result == 'running'
+        && request.resource.data.startedAt == request.time
+        && request.resource.data.durationMin is int
+        && request.resource.data.durationMin >= 10
+        && request.resource.data.durationMin <= 120;
+      // "نجحت" ما تنقبل إلا إذا الوقت خلص فعلًا حسب ساعة السيرفر
+      allow update: if isMe(resource.data.uid)
+        && resource.data.result == 'running'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['result', 'endedAt'])
+        && request.resource.data.endedAt == request.time
+        && (request.resource.data.result == 'burned'
+            || (request.resource.data.result == 'success'
+                && request.time + duration.value(5, 's') >=
+                   resource.data.startedAt + duration.value(resource.data.durationMin, 'm')));
+    }
+  }
+}

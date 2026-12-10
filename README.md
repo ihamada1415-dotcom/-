@@ -1,0 +1,69 @@
+# المكتبة 📚 — ركّز مع غيرك
+
+تطبيق تركيز بفكرة Forest، لكن بدل الشجرة يكون لك **شخصية بكسل** تجلس على كرسي في **مكتبة مشتركة** جنب شخصيات الناس الثانيين، وتشوفون بعض بشكل مباشر.
+
+- **اجلس وابدأ**: تختار المدة، وشخصيتك تمشي للمكتبة وتجلس تقرأ.
+- **حرق الروم 🔥**: إذا طلعت من التطبيق (أكثر من 5 ثواني) أو ضغطت «استسلام»، شخصيتك تقوم من الكرسي وتطلع من المكتبة قدام الكل، والجلسة تنحسب محروقة.
+- **قفل الشاشة عادي** 🔒: ما يحرق الجلسة.
+- **انقطع النت / انقفل التطبيق بالقوة**: السيرفر ينتظر 20 ثانية، وإذا ما رجعت يقوّم شخصيتك.
+- **نجحت ⭐**: شخصيتك تحتفل وتطلع، وتاخذ عملة على كل دقيقة.
+- **المكتبة العامة**: 12 كرسي، وإذا امتلأت تنفتح مكتبة ثانية تلقائيًا.
+- **غرف خاصة**: تسوي غرفة وتعطي الكود (6 خانات) لأصحابك.
+
+![المكتبة](docs/screenshots/library_burned.png)
+
+## التقنيات
+Flutter (Riverpod، go_router، CustomPainter) و Firebase (Auth مجهول، Firestore، Realtime Database للحضور، Cloud Functions).
+
+## التشغيل
+
+### 1. أنشئ مشروع Firebase واربطه
+```bash
+dart pub global activate flutterfire_cli
+flutterfire configure
+```
+`flutterfire configure` يحط `google-services.json` و `GoogleService-Info.plist` في مكانها. بعدها فعّل من Firebase Console:
+- **Authentication** ← Anonymous
+- **Firestore** و **Realtime Database**
+
+### 2. انشر القواعد والدوال
+```bash
+cd functions && npm install && cd ..
+firebase deploy --only firestore,database,functions
+```
+(Cloud Functions تحتاج خطة Blaze.)
+
+### 3. شغّل التطبيق
+```bash
+flutter run
+```
+
+### التجربة محليًا بدون مشروع حقيقي (Emulator)
+```bash
+firebase emulators:start
+flutter run --dart-define=USE_EMULATOR=true --dart-define=EMULATOR_HOST=10.0.2.2   # محاكي أندرويد
+```
+لتجربة المكتبة المشتركة، شغّل التطبيق على جهازين أو محاكيين بنفس الوقت.
+
+## الاختبارات
+```bash
+flutter test                      # منطق الجلسة + الكراسي + مشهد المكتبة
+cd rules-test && npm install && npm test   # قواعد الأمان على Emulator
+```
+
+## هيكل الكود
+| الملف | الوظيفة |
+|---|---|
+| `lib/features/session/session_controller.dart` | منطق الجلسة والحرق (مهلة السماح، قفل الشاشة، iOS) |
+| `lib/features/session/lifecycle_guard.dart` | يربط دورة حياة التطبيق بالجلسة، ويكلّم الكود الأصلي |
+| `android/.../MainActivity.kt`، `ios/Runner/ScreenStateChannel.swift` | يكشف قفل الشاشة |
+| `lib/features/rooms/room_repository.dart` | حجز الكرسي (transaction)، والمكتبات العامة والغرف الخاصة |
+| `lib/features/library/library_scene.dart` | رسم المكتبة وأنيميشن الدخول والجلوس والقيام |
+| `lib/features/avatar/` | الشخصية ومحرر التخصيص (بشرة، شعر، غترة، حجاب، ثوب، عباية...) |
+| `lib/features/presence/presence_service.dart` | الحضور مع onDisconnect |
+| `functions/src/index.ts` | حرق الجلسة عند الانقطاع، والعملات، وتنظيف الكراسي |
+| `firestore.rules` | تمنع الغش: ما تقدر تعطي نفسك عملات أو تنجح قبل الوقت |
+
+## ملاحظات
+- **iOS**: ما فيه طريقة رسمية تكشف قفل الشاشة، فنعتمد على إشعارات Protected Data، وهذي تشتغل بس إذا الجهاز عليه رمز مرور. بدون رمز مرور، قفل الشاشة على iOS بينحسب خروج.
+- iOS يوقف التطبيق بالخلفية، فقرار الحرق يصير لحظة الرجوع للتطبيق، أو من السيرفر إذا انقطع الاتصال.
