@@ -13,7 +13,7 @@ class SplashScreen extends StatelessWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Text('📚', style: TextStyle(fontSize: 54)),
               const SizedBox(height: 12),
-              Text('المكتبة', style: Theme.of(context).textTheme.headlineSmall),
+              Text('راوي', style: Theme.of(context).textTheme.headlineSmall),
               const SizedBox(height: 20),
               const SizedBox(
                 width: 22,

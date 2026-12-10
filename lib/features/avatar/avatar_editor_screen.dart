@@ -155,6 +155,11 @@ class _Welcome extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(28, 4, 28, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          FadeSlideIn(
+            child: Text('راوي',
+                style: t.titleMedium?.copyWith(color: AppColors.amber, fontWeight: FontWeight.w700, letterSpacing: 0.5)),
+          ),
+          const SizedBox(height: 6),
           FadeSlideIn(child: Text('ركّز مع ناس\nفي مكتبة وحدة', style: t.displaySmall)),
           const SizedBox(height: 12),
           FadeSlideIn(
