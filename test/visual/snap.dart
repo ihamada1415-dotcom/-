@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:library_focus/features/library/library_backdrop.dart';
+import 'package:material_ui/material_ui.dart' show AssetImage, precacheImage;
 
 /// أدوات لتصوير الواجهات من الاختبارات (تشتغل بس لو SCREENSHOT_DIR موجود).
 String? get screenshotDir => Platform.environment['SCREENSHOT_DIR'];
@@ -34,6 +36,10 @@ Future<void> loadAppFonts() async {
 Future<void> snap(WidgetTester tester, Finder target, String name, {double ratio = 2}) async {
   final dir = screenshotDir;
   if (dir == null) return;
+  // صور المشهد (رندر Blender) تتحمّل بشكل غير متزامن
+  final ctx = tester.binding.rootElement!;
+  await tester.runAsync(() => Future.wait([for (final p in LibraryArt.all) precacheImage(AssetImage(p), ctx)]));
+  await tester.pump();
   RenderObject? ro = tester.renderObject(target);
   while (ro != null && ro is! RenderRepaintBoundary) {
     ro = ro.parent;

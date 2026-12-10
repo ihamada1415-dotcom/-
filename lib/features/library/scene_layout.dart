@@ -2,10 +2,15 @@ import 'dart:ui';
 
 /// أبعاد مشهد المكتبة بإحداثيات افتراضية (390×660) تتكبر حسب الشاشة.
 /// صفين طاولات: الخلفي أصغر شوي (عمق ومنظور)، والأمامي أكبر.
+///
+/// المشهد مرسوم ثلاثي الأبعاد في Blender (tools/blender/library_scene.py)،
+/// والأرقام هنا مطابقة لإسقاط الكاميرا هناك (assets/library/layout.json).
 class SceneLayout {
   static const width = 390.0;
   static const height = 660.0;
-  static const wallHeight = 340.0;
+
+  /// خط التقاء الأرضية بالجدار.
+  static const wallHeight = 450.0;
 
   static const rows = 2;
   static const seatsPerRow = 6;
@@ -23,23 +28,15 @@ class SceneLayout {
   static double charHeight(int row) => charWidth(row) * 1.5;
 
   static double tableTop(int row) => row == 0 ? 434.0 : 604.0;
-  static double tableLeft(int row) => row == 0 ? 40.0 : 8.0;
+  static double tableLeft(int row) => row == 0 ? 34.34 : 3.74;
   static double tableRight(int row) => width - tableLeft(row);
-  static double tableThickness(int row) => 30 * scaleOf(row);
 
-  static double seatX(int seatIndex) {
-    final row = rowOf(seatIndex);
-    final i = seatIndex % seatsPerRow;
-    final l = tableLeft(row) + 38 * scaleOf(row);
-    final r = tableRight(row) - 38 * scaleOf(row);
-    return l + (r - l) * i / (seatsPerRow - 1);
-  }
+  static const _seatXs = [
+    [69.83, 119.9, 169.97, 220.03, 270.1, 320.17],
+    [45.99, 105.59, 165.2, 224.8, 284.41, 344.01],
+  ];
 
-  /// عمق سطح الطاولة الظاهر (من الطرف البعيد للقريب).
-  static double tableDepth(int row) => 20 * scaleOf(row);
-
-  /// الطرف القريب أعرض شوي (منظور).
-  static double tableFlare(int row) => 5 * scaleOf(row);
+  static double seatX(int seatIndex) => _seatXs[rowOf(seatIndex)][seatIndex % seatsPerRow];
 
   /// أعلى الشخصية وهي جالسة: طرف الطاولة البعيد يقطعها عند الخصر
   /// (السطر 104 من 150 في رسام الشخصية).
@@ -51,11 +48,12 @@ class SceneLayout {
   /// وين يقطع طرف الطاولة شخصية أعلاها [top]، بوحدات رسام الشخصية.
   static double clipLineFor(int row, double top) => (tableTop(row) - top) / charHeight(row) * 150;
 
-  /// مكان لمبات المكتب: بين كل كرسيين.
-  static List<double> lampXs(int row) => [
-        for (final i in const [0, 2, 4])
-          (seatX(row * seatsPerRow + i) + seatX(row * seatsPerRow + i + 1)) / 2,
-      ];
+  /// لمبات المكتب (بين كل كرسيين) ومستوى ضوها.
+  static List<double> lampXs(int row) => row == 0 ? const [93.8, 195.0, 296.2] : const [74.28, 195.0, 315.72];
+  static double lampY(int row) => row == 0 ? 413.9 : 582.0;
+
+  /// اللمبات المعلقة.
+  static const pendants = [Offset(66.0, 155.1), Offset(324.0, 155.1)];
 
   /// كم ترتفع لما توقف.
   static double standLift(int row) => charHeight(row) * 0.13;

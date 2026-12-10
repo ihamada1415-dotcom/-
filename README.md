@@ -83,3 +83,17 @@ cd rules-test && npm install && npm test   # قواعد الأمان على Emul
 ## ملاحظات
 - **iOS**: ما فيه طريقة رسمية تكشف قفل الشاشة، فنعتمد على إشعارات Protected Data، وهذي تشتغل بس إذا الجهاز عليه رمز مرور. بدون رمز مرور، قفل الشاشة على iOS بينحسب خروج.
 - iOS يوقف التطبيق بالخلفية، فقرار الحرق يصير لحظة الرجوع للتطبيق، أو من السيرفر إذا انقطع الاتصال.
+
+## المشهد ثلاثي الأبعاد (Blender)
+
+الغرفة، الكراسي، الطاولات، واللمبات مرسومة في Blender (Cycles) من السكربت
+`tools/blender/library_scene.py`، وتطلع طبقات شفافة في `assets/library/`
+يركّبها التطبيق: الغرفة ← الكراسي ← الطاولة ← الشخصيات ← اللمبات والكتب.
+أرقام الكاميرا تطابق `SceneLayout` (والإسقاط محفوظ في `layout.json`).
+
+إعادة الرندر:
+
+```bash
+python3 -m venv bvenv && bvenv/bin/pip install bpy
+bvenv/bin/python tools/blender/library_scene.py --out assets/library --scale 2 --samples 96
+```

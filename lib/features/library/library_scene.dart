@@ -73,6 +73,12 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
   bool _initialized = false;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    LibraryArt.precache(context);
+  }
+
+  @override
   void initState() {
     super.initState();
     _sync(widget.seats);
@@ -252,20 +258,13 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final glow = 0.94 + 0.06 * math.sin(_now * 2.1);
-    final children = <Widget>[
-      const Positioned.fill(
-        child: RepaintBoundary(child: CustomPaint(painter: LibraryBackdropPainter())),
-      ),
-    ];
+    final children = <Widget>[LibraryArt.layer(LibraryArt.background)];
     final tags = <Widget>[];
 
     for (var row = 0; row < SceneLayout.rows; row++) {
-      children.add(Positioned.fill(
-        child: RepaintBoundary(child: CustomPaint(painter: ChairsPainter(row))),
-      ));
-      children.add(Positioned.fill(
-        child: RepaintBoundary(child: CustomPaint(painter: TablePainter(row))),
-      ));
+      children
+        ..add(LibraryArt.layer(LibraryArt.chairs(row)))
+        ..add(LibraryArt.layer(LibraryArt.table(row)));
       final inRow = _occupants.values.where((o) => o.row == row).toList()
         // اللي يمشي يمر ورا الجالسين
         ..sort((a, b) {
@@ -300,9 +299,9 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
         // الاسم فوق الراس: الجالس راسه أنزل
         tags.add(_tagFor(o, r.x, r.top + h * (CharacterPainter.seatedDrop * r.sit) / 150, r.alpha));
       }
-      children.add(Positioned.fill(
-        child: CustomPaint(painter: DeskLampsPainter(row, glow: glow)),
-      ));
+      children
+        ..add(LibraryArt.layer(LibraryArt.props(row)))
+        ..add(Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: LampGlowPainter(row, glow: glow)))));
     }
 
     return SizedBox(
