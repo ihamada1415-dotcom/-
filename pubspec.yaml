@@ -78,3 +78,8 @@ flutter:
           weight: 600
         - asset: assets/fonts/IBMPlexSansArabic-Bold.ttf
           weight: 700
+
+# نسخة معدّلة من fake_cloud_firestore عشان الوضع التجريبي يشتغل في بناء release (الويب).
+dependency_overrides:
+  fake_cloud_firestore:
+    path: third_party/fake_cloud_firestore

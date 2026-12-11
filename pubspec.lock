@@ -212,10 +212,9 @@ packages:
   fake_cloud_firestore:
     dependency: "direct main"
     description:
-      name: fake_cloud_firestore
-      sha256: bb277acd4816d4870d1d101f293adc1fb4e980b5ad1b7a4eb3fcafad9d255ed8
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/fake_cloud_firestore"
+      relative: true
+    source: path
     version: "4.5.0"
   fake_firebase_security_rules:
     dependency: transitive
