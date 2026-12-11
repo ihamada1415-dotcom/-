@@ -340,7 +340,7 @@ M = {
     "white": mat_cloth("white", rough=0.8, sheen=0.4),
     "shoe": principled("shoe", srgb("3b3a40"), rough=0.5, coat=0.15),
     "sole": principled("sole", srgb("e6e1d8"), rough=0.6),
-    "agal": principled("agal", srgb("121214"), rough=0.55, sheen=0.4),
+    "agal": principled("agal", srgb("0c0c0e"), rough=0.75, sheen=0.1),
     "cord": principled("cord", srgb("e9e6df"), rough=0.7, sheen=0.4),
     "zip": principled("zip", srgb("b8bcc2"), rough=0.25, metal=1.0),
     "metal": principled("metal", srgb("aeb3ba"), rough=0.25, metal=1.0),
@@ -366,12 +366,28 @@ def mat_shemagh():
     m.use_fake_user = True
     n, l, b = nodes(m)
     v = tex_coord(m, "Object")
-    ch = n.new("ShaderNodeTexChecker")
-    ch.inputs["Scale"].default_value = 95
-    ch.inputs["Color1"].default_value = (*srgb("a3161f"), 1)
-    ch.inputs["Color2"].default_value = (*srgb("f1ede6"), 1)
-    l.new(v, ch.inputs["Vector"])
-    l.new(ch.outputs["Color"], b.inputs["Base Color"])
+    # مربعات صغيرة مايلة: أغلبه أحمر ونقاط بيضا (زي الشماغ الحقيقي)
+    mp = n.new("ShaderNodeMapping")
+    mp.inputs["Rotation"].default_value = (0, 0, math.radians(45))
+    l.new(v, mp.inputs["Vector"])
+    cs = []
+    for sc in (80, 160):
+        ch = n.new("ShaderNodeTexChecker")
+        ch.inputs["Scale"].default_value = sc
+        ch.inputs["Color1"].default_value = (1, 1, 1, 1)
+        ch.inputs["Color2"].default_value = (0, 0, 0, 1)
+        l.new(mp.outputs["Vector"], ch.inputs["Vector"])
+        cs.append(ch)
+    mul = n.new("ShaderNodeMath")
+    mul.operation = "MULTIPLY"
+    l.new(cs[0].outputs["Fac"], mul.inputs[0])
+    l.new(cs[1].outputs["Fac"], mul.inputs[1])
+    mix = n.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.inputs["A"].default_value = (*srgb("b0141e"), 1)
+    mix.inputs["B"].default_value = (*srgb("f3efe8"), 1)
+    l.new(mul.outputs[0], mix.inputs["Factor"])
+    l.new(mix.outputs["Result"], b.inputs["Base Color"])
     return m
 
 
@@ -673,6 +689,45 @@ def face_weight(v):
 KD = None
 
 
+ARM_WORDS = ("upperarm", "lowerarm", "wrist", "hand", "finger", "thumb", "metacarpal", "index", "middle", "ring",
+             "pinky")
+
+
+def torso_weights(o, z0, z1):
+    """النقاط فوق z0 تاخذ أوزان أقرب نقطة بالجذع (بدون الذراعين)، وتتدرّج لين z1."""
+    from mathutils.kdtree import KDTree
+    idx_ok = [v.index for v in REST_BM.verts if not arm_side(v, 0.3)]
+    kd = KDTree(len(idx_ok))
+    for i in idx_ok:
+        kd.insert(REST_BM.verts[i].co, i)
+    kd.balance()
+    names = {g.index: g.name for g in BODY.vertex_groups}
+    for v in o.data.vertices:
+        t = smoothstep(z0, z1, v.co.z)
+        if t <= 0:
+            continue
+        tot, wsum = {}, 0.0
+        for co, i, d in kd.find_n(v.co, 4):
+            f = 1 / (d + 1e-4)
+            wsum += f
+            for gi, w in REST_BM.verts[i][DEFORM].items():
+                n_ = names[gi]
+                if any(a in n_.lower() for a in ARM_WORDS):
+                    continue
+                tot[n_] = tot.get(n_, 0) + w * f
+        s_ = sum(tot.values()) or 1
+        for g in o.vertex_groups:
+            try:
+                old = g.weight(v.index)
+            except RuntimeError:
+                old = 0.0
+            new = lerp(old, tot.get(g.name, 0) / s_, t)
+            if new > 0.002:
+                g.add([v.index], new, "REPLACE")
+            elif old:
+                g.remove([v.index])
+
+
 def transfer_weights(o, k=4, src_bm=None):
     """يعطي كل نقطة بالشبكة أوزان أقرب نقاط بالجسم (عشان تتحرك معه)."""
     from mathutils.kdtree import KDTree
@@ -951,7 +1006,7 @@ def outfit_jacket():
     return [o, col, inner]
 
 
-def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False, extra=0.02):
+def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False, extra=0.02, torso=False):
     """الجزء التحتي من الثوب/العباية: قماش ينزل مستقيم من الخصر (مقاس على الجسم نفسه)."""
     rows = 26
     zs = [lerp(top_z, bottom_z, i / rows) for i in range(rows + 1)]
@@ -1002,7 +1057,7 @@ def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False, extra
         side = "L" if v.co.x > 0 else "R"
         side_w = smoothstep(0.0, 0.06, abs(v.co.x))
         knee_t = smoothstep(KNEE_Z + 0.08, KNEE_Z - 0.08, z)
-        hip = 1 - smoothstep(top_z - 0.02, top_z - 0.2, z)
+        hip = 1 - smoothstep(min(top_z, WAIST_Z + 0.015) - 0.02, min(top_z, WAIST_Z + 0.015) - 0.2, z)
         ws = {"root": hip + (1 - hip) * (1 - side_w) * 0.5,
               f"upperleg02.{side}": (1 - hip) * (1 - knee_t) * (0.5 + 0.5 * side_w),
               f"lowerleg01.{side}": (1 - hip) * knee_t * (0.5 + 0.5 * side_w)}
@@ -1012,6 +1067,9 @@ def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False, extra
         for gname, w in ws.items():
             if w > 0.001:
                 o.vertex_groups[gname].add([v.index], w, "REPLACE")
+    if torso:
+        # الجزء اللي فوق الخصر يمشي مع الظهر والصدر (مو مع الورك)
+        torso_weights(o, WAIST_Z - 0.03, WAIST_Z + 0.05)  # noqa
     o.parent = RIG
     a = o.modifiers.new("Armature", "ARMATURE")
     a.object = RIG
@@ -1022,8 +1080,10 @@ def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False, extra
 
 
 def outfit_thobe():
-    top = outfit_tee(0.98, "thobe", M["cotton"], extra=0.018, base=0.009, hem=HIP_Z - 0.12)
-    sk = skirt("thobe_skirt", "outfit", M["cotton"], WAIST_Z + 0.015, ANKLE_Z - 0.02, flare=0.06, extra=0.032)
+    # الثوب واسع ومستقيم من الصدر لتحت (ما يبيّن الجسم)، مو ضيق فوق ومنفوخ تحت
+    top = outfit_tee(0.98, "thobe", M["cotton"], extra=0.024, base=0.01, hem=HIP_Z - 0.12)
+    sk = skirt("thobe_skirt", "outfit", M["cotton"], SH_L.z - 0.065, ANKLE_Z - 0.02, flare=0.03, extra=0.03,
+               torso=True)
     col = ring("thobe_collar", "outfit", M["cotton"], (0, NECK_H.y + 0.01, NECK_Z - 0.02), (0.06, 0.058), 0.005, tilt=0.03)
     transfer_weights(col)
     # زرار وشق الياقة
@@ -1620,7 +1680,7 @@ def cover_ghutra(kind="ghutra"):
     # العقال: حلقتين سود فوق الراس
     for k, dz in enumerate((0.052, 0.04)):
         bm = bmesh.new()
-        segs, n_t, tr = 72, 10, 0.0055
+        segs, n_t, tr = 72, 10, 0.0068
         loops = []
         for i in range(segs):
             a = 2 * math.pi * i / segs
@@ -1629,7 +1689,7 @@ def cover_ghutra(kind="ghutra"):
             o_ = Vector((0, HEAD_C.y + 0.01, z))
             dirv = Vector((math.sin(a), -math.cos(a), 0))
             hit, _, _, _ = BVH.ray_cast(o_ + dirv * 0.3, -dirv)
-            rad = ((hit - o_).length if hit is not None else 0.09) + 0.016 + 0.0055
+            rad = ((hit - o_).length if hit is not None else 0.09) + 0.016 + 0.0068
             c_ = o_ + dirv * rad
             loop = []
             for j in range(n_t):
