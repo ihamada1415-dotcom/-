@@ -155,7 +155,7 @@ class _AvatarEditorState extends State<AvatarEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Segmented(
-          labels: [for (final g in Gender.values) g == Gender.boy ? '👦 ${g.label}' : '👧 ${g.label}'],
+          labels: [for (final g in Gender.values) g.label],
           index: a.gender.index,
           onChanged: (i) => _set(a.withGender(Gender.values[i])),
         ),
