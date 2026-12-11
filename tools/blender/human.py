@@ -1333,7 +1333,7 @@ def hair_long(G, curly=False, length=None, cname="hairF_long"):
 def hair_bun(G):
     """ذيل حصان مرفوع (كعكة): يتجمع ورا الراس ويلتف."""
     # الكيرلي: خصل أقل وأتخن (كل خصلة لفّة واضحة) بدل شعرات كثيرة كل وحدة تلف لحالها
-    rr = roots("long", 3200 if not curly else 1100, lambda c: hairline_ok(c, front=0.012))
+    rr = roots("long", 3200, lambda c: hairline_ok(c, front=0.012))
     rot = G.rot
     gather_rest = HEAD_C + Vector((0, 0.085, 0.045))
     gp = G.hm @ gather_rest
@@ -2412,6 +2412,11 @@ if args.render:
 
     only = set(args.only.split(",")) if args.only else None
     manifest = {"cell": [CELL_W, CELL_H], "origin": [CELL_U0, CELL_V0], "pxPerUnit": PX_PER_UNIT, "frames": {}}
+    man_path = os.path.join(args.out, "raw", "manifest.json")
+    if only and os.path.exists(man_path):
+        # دفعة من اللقطات (--only): نكمّل على المانيفست اللي قبل
+        with open(man_path) as f:
+            manifest["frames"] = json.load(f).get("frames", {})
     import time
     for fname, pname, has_table in FRAMES:
         if only and fname not in only:
@@ -2447,8 +2452,11 @@ if args.render:
             scene.render.use_border = False
             set_expr("eye-left-closure", 0.0)
             set_expr("eye-right-closure", 0.0)
+        if want_layers and fname in manifest["frames"]:
+            names = sorted(set(manifest["frames"][fname]["layers"]) | set(names))
         manifest["frames"][fname] = {"table": has_table, "layers": names}
+        # نكتبه بعد كل لقطة: لو انقطع الرندر نكمّل بـ --only
+        with open(man_path, "w") as f:
+            json.dump(manifest, f, indent=1)
         print("FRAME", fname, round(time.time() - t0), "s", flush=True)
-    with open(os.path.join(args.out, "raw", "manifest.json" if not only else "manifest_partial.json"), "w") as f:
-        json.dump(manifest, f, indent=1)
     print("DONE")
