@@ -44,6 +44,7 @@ ap.add_argument("--skin", default="c68e68")
 ap.add_argument("--haircolor", default="2b1d16")
 ap.add_argument("--cloth", default="4a6fa8")
 ap.add_argument("--cover", default="")
+ap.add_argument("--layers", default="")  # طبقات معيّنة بس (لإعادة رندر جزء)
 ap.add_argument("--only", default="")
 ap.add_argument("--close", action="store_true", help="معاينة قريبة للوجه")
 ap.add_argument("--mh", default=os.environ.get("MAKEHUMAN_DIR", "/home/user/makehumancommunity/makehuman"))
@@ -2020,6 +2021,18 @@ def beard_density(v):
     return smoothstep(0.0, 0.007, d) * smoothstep(0.45, 0.65, hw) * 0.6
 
 
+# الجسم بدون الرجلين: holdout للبس الطويل (الثوب والعباية). الرجلين أحيانًا تطلع
+# من القماش وهي تمشي، فلو كانت holdout تخرّم الثوب ويبين الجينز من تحته.
+LEG_GROUPS = [VG[n] for n in VG if n.startswith(("upperleg", "lowerleg", "foot", "toe"))]
+
+
+def upper_body(v):
+    w = weights_of(v)
+    return 0.0 if sum(w.get(g, 0) for g in LEG_GROUPS) > 0.3 else 1.0
+
+
+skin_shell("body_upper", "skinUpper", M["skin"], upper_body, push=0.0)
+
 if MALE:
     skin_shell("beard_shade", "beard", M["beardshade"], beard_density, push=0.0004)
 
@@ -2253,7 +2266,7 @@ if args.render:
         if has_table:
             out.append(("shadow", ["shadowcatch"], [], ["skin", "props", f"outfit_{OUTFITS[0]}"]))
         for c in VARIANTS:
-            hold = S + H
+            hold = (["skinUpper"] if c in ("outfit_thobe", "outfit_abaya") else S) + H
             if c.startswith("outfitFixed_"):
                 hold = hold + ["outfit_" + c.split("_", 1)[1]]
             if c.startswith("coverFixed_"):
@@ -2291,12 +2304,15 @@ if args.render:
             scene.render.filepath = os.path.join(d, lname + ".png")
             bpy.ops.render.render(write_still=True)
             names.append(lname)
+        want_layers = set(args.layers.split(",")) if args.layers else None
         for spec in layers_for(has_table, has_props):
             lname, vis, hold = spec[:3]
+            if want_layers and lname not in want_layers:
+                continue
             set_layer(vis, hold, spec[3] if len(spec) > 3 else ())
             shot(lname)
         # الجفون: البشرة والعيون مسكّرة، بس حول العيون
-        if not pname.startswith("walkB"):
+        if not pname.startswith("walkB") and (not want_layers or "lids" in want_layers):
             set_expr("eye-left-closure", 1.0)
             set_expr("eye-right-closure", 1.0)
             x0, x1, y0, y1 = eye_border()
