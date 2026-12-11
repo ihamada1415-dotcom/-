@@ -91,7 +91,7 @@ class CharacterAtlas extends ChangeNotifier {
       canvas.drawImageRect(l.image, r.src, dst, p);
     }
 
-    final covered = a.hairStyle == HairStyle.hijab || a.hairStyle == HairStyle.ghutra;
+    final covered = a.hairStyle == HairStyle.hijab || a.hairStyle.isFixedCover;
     layer('shadow');
     layer('hairB_$style', hair);
     layer('skin', skin);

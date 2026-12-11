@@ -197,7 +197,7 @@ class _AvatarEditorState extends State<AvatarEditor> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                a.hairStyle == HairStyle.hijab ? 'لون الحجاب' : 'الغترة لونها ثابت، اللون يتغير للحواجب واللحية',
+                a.hairStyle == HairStyle.hijab ? 'لون الحجاب' : '${a.hairStyle.label} لونها ثابت، اللون يتغير للحواجب واللحية',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -220,17 +220,18 @@ class _AvatarEditorState extends State<AvatarEditor> {
           if (a.isBoy)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.04),
+              child: Material(
+                color: Colors.white.withValues(alpha: 0.04),
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.outline),
+                  side: const BorderSide(color: AppColors.outline),
                 ),
                 child: SwitchListTile(
                   value: a.beard,
                   onChanged: (v) => _set(a.copyWith(beard: v)),
                   title: const Text('دقن'),
-                  secondary: const Text('🧔', style: TextStyle(fontSize: 22)),
+                  secondary: const Icon(Icons.face_6_outlined),
                 ),
               ),
             ),

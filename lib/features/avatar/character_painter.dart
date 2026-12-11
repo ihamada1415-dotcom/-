@@ -206,7 +206,7 @@ class CharacterPainter extends CustomPainter {
       avatar,
       frame: frame,
       blink: _blinking && walkDir != WalkDir.away,
-      coverColor: _style == HairStyle.ghutra ? null : _coverColor,
+      coverColor: _style.isFixedCover ? null : _coverColor,
       flip: facingLeft && pose == CharacterPose.walking && walkDir == WalkDir.side,
     );
     canvas.restore();
@@ -969,7 +969,7 @@ class CharacterPainter extends CustomPainter {
 
   // ═══════════════ الشعر وغطاء الراس ═══════════════
   Color get _coverColor => switch (_style) {
-        HairStyle.ghutra => const Color(0xFFF7F5F0),
+        HairStyle.ghutra || HairStyle.shemagh => const Color(0xFFF7F5F0),
         HairStyle.hijab => hijabTones[avatar.hairColor % hijabTones.length],
         HairStyle.cap => capTones[avatar.hairColor % capTones.length],
         _ => _hair,
@@ -1165,6 +1165,7 @@ class CharacterPainter extends CustomPainter {
       case HairStyle.hijab:
         _hijab(canvas);
       case HairStyle.ghutra:
+      case HairStyle.shemagh:
         _ghutra(canvas);
     }
   }
@@ -1394,7 +1395,7 @@ class CharacterPainter extends CustomPainter {
 
   /// لحية مرتبة وشنب (أو ظل لحية خفيف).
   void _facialHair(Canvas canvas) {
-    final full = _style == HairStyle.ghutra || (avatar.skin + avatar.hairColor).isEven;
+    final full = _style.isFixedCover || (avatar.skin + avatar.hairColor).isEven;
     final base = _shade(_hair, _style.isCovering ? -0.02 : 0);
     final beard = Path()
       ..moveTo(36.7, 24.0)

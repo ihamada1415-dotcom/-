@@ -68,7 +68,7 @@ class Avatar {
 
   /// تسريحات كل جنس (بالترتيب اللي تطلع فيه بالمحرر).
   static List<HairStyle> stylesFor(Gender g) => g == Gender.boy
-      ? const [HairStyle.short, HairStyle.long, HairStyle.curly, HairStyle.cap, HairStyle.ghutra]
+      ? const [HairStyle.short, HairStyle.long, HairStyle.curly, HairStyle.cap, HairStyle.ghutra, HairStyle.shemagh]
       : const [HairStyle.long, HairStyle.short, HairStyle.bun, HairStyle.curly, HairStyle.hijab];
 
   /// أرقام اللبس المتاح لكل جنس (الثوب للولد، والعباية للبنت).
@@ -182,13 +182,17 @@ enum HairStyle {
   bun('كعكة'),
   cap('كاب'),
   hijab('حجاب'),
-  ghutra('غترة');
+  ghutra('غترة'),
+  shemagh('شماغ');
 
   const HairStyle(this.label);
   final String label;
 
   /// أغطية الرأس تستخدم "اللون" كلون القماش بدل لون الشعر.
-  bool get isCovering => this == hijab || this == ghutra;
+  bool get isCovering => this == hijab || this == ghutra || this == shemagh;
+
+  /// الغترة والشماغ لونهم ثابت (أبيض / أحمر وأبيض) وما ينصبغون.
+  bool get isFixedCover => this == ghutra || this == shemagh;
 }
 
 enum OutfitKind { tee, hoodie, sweater, thobe, abaya, jacket }

@@ -28,6 +28,16 @@ void main() {
     }
   });
 
+  test('الشماغ للولد، غطاء لونه ثابت، وينحفظ', () {
+    expect(Avatar.stylesFor(Gender.boy), contains(HairStyle.shemagh));
+    expect(Avatar.stylesFor(Gender.girl), isNot(contains(HairStyle.shemagh)));
+    expect(HairStyle.shemagh.isCovering, isTrue);
+    expect(HairStyle.shemagh.isFixedCover, isTrue);
+    expect(HairStyle.hijab.isFixedCover, isFalse);
+    final a = Avatar(gender: Gender.boy, hair: HairStyle.shemagh.index, beard: true);
+    expect(Avatar.fromMap(a.toMap()).hairStyle, HairStyle.shemagh);
+  });
+
   test('تغيير الجنس يختار شي مناسب ويشيل الدقن عن البنت', () {
     final boy = Avatar(gender: Gender.boy, hair: HairStyle.ghutra.index, outfit: 4, beard: true);
     final girl = boy.withGender(Gender.girl);

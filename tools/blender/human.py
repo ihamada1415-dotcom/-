@@ -359,6 +359,24 @@ for _m in M.values():
 set_base(M["denim"], srgb("2c3448"))
 set_base(M["white"], srgb("f3f1ec"))
 
+
+def mat_shemagh():
+    """شماغ: مربعات حمرا على أبيض."""
+    m = principled("shemagh", GRAY, rough=0.8, sheen=0.5)
+    m.use_fake_user = True
+    n, l, b = nodes(m)
+    v = tex_coord(m, "Object")
+    ch = n.new("ShaderNodeTexChecker")
+    ch.inputs["Scale"].default_value = 46
+    ch.inputs["Color1"].default_value = (*srgb("a3161f"), 1)
+    ch.inputs["Color2"].default_value = (*srgb("f1ede6"), 1)
+    l.new(v, ch.inputs["Vector"])
+    l.new(ch.outputs["Color"], b.inputs["Base Color"])
+    return m
+
+
+M["shemagh"] = mat_shemagh()
+
 # ═══════════════ الإنسان (MPFB) ═══════════════
 MACROS = {
     # الطالب: عمره تقريبًا 19، نحيف وطبيعي
@@ -692,9 +710,12 @@ def transfer_weights(o, k=4, src_bm=None):
     order_mods(o)
 
 
+PUSH_BVH = [None]  # جسم بديل لـ push_out (مثلًا بدون الأذنين للحجاب)
+
+
 def push_out(co, minimum):
     """لو النقطة داخل الجسم أو قريبة منه، نطلعها برا."""
-    loc, nor, _, dist = BVH.find_nearest(co)
+    loc, nor, _, dist = (PUSH_BVH[0] or BVH).find_nearest(co)
     if loc is None:
         return co
     off = (co - loc).dot(nor)
@@ -724,6 +745,26 @@ def body_garment(name, cname, mat, keep, push, smooth=6, thickness=0.0025, cuts=
         bmesh.ops.delete(bm, geom=[f for f in bm.faces if kill(f.calc_center_median())], context="FACES")
     loose = [v for v in bm.verts if not v.link_faces]
     bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    # جزر صغيرة بقت بعد القص (مثل الخشم داخل فتحة الوجه): نشيلها
+    bm.verts.ensure_lookup_table()
+    seen, comps = set(), []
+    for v0 in bm.verts:
+        if v0 in seen:
+            continue
+        comp, stack = [], [v0]
+        seen.add(v0)
+        while stack:
+            v = stack.pop()
+            comp.append(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w not in seen:
+                    seen.add(w)
+                    stack.append(w)
+        comps.append(comp)
+    if len(comps) > 1:
+        big = max(len(c) for c in comps)
+        bmesh.ops.delete(bm, geom=[v for c in comps if len(c) < 0.05 * big for v in c], context="VERTS")
     # الحواف المقصوصة: نخليها خط ناعم بدل الدرج
     for _ in range(6):
         newpos = {}
@@ -910,28 +951,39 @@ def outfit_jacket():
     return [o, col, inner]
 
 
-def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False):
-    """الجزء التحتي من الثوب/العباية: أنبوب يمشي مع الرجلين."""
-    prof = []
-    rows = 18
-    for i in range(rows + 1):
-        t = i / rows
-        z = lerp(top_z, bottom_z, t)
-        prof.append((t, z))
+def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False, extra=0.02):
+    """الجزء التحتي من الثوب/العباية: قماش ينزل مستقيم من الخصر (مقاس على الجسم نفسه)."""
+    rows = 26
+    zs = [lerp(top_z, bottom_z, i / rows) for i in range(rows + 1)]
+    ext = []
+    for z in zs:
+        vs = [v.co for v in REST_BM.verts if abs(v.co.z - z) < 0.02 and abs(v.co.x) < 0.3 and not arm_side(v, 0.3)]
+        if vs:
+            ext.append([max(abs(c.x) for c in vs), min(c.y for c in vs), max(c.y for c in vs)])
+        else:
+            ext.append(ext[-1][:] if ext else [0.15, -0.1, 0.12])
+    # القماش ما يدخل مع انحناءات الجسم: تحت الورك ما يضيق (ينزل مستقيم)
+    for i in range(1, len(ext)):
+        ext[i][0] = max(ext[i][0], ext[i - 1][0])
+        ext[i][1] = min(ext[i][1], ext[i - 1][1])
+        ext[i][2] = max(ext[i][2], ext[i - 1][2])
     bm = bmesh.new()
-    segs = 64
+    segs = 72
     rings = []
-    for t, z in prof:
-        # عرض الجسم عند هالارتفاع
-        rx = max((abs(v.co.x) for v in REST_BM.verts if abs(v.co.z - z) < 0.02 and abs(v.co.x) < 0.3
-                  and not arm_side(v, 0.3)), default=0.15) + 0.02 + flare * t
-        ry = 0.14 + flare * t * 0.8
+    for i, z in enumerate(zs):
+        t = i / rows
+        xm, yf, yb = ext[i]
+        rx = xm + extra + flare * t
+        cy = (yf + yb) / 2
+        ry = (yb - yf) / 2 + extra + flare * t * 0.7
         loop = []
         for k in range(segs):
             a = 2 * math.pi * k / segs
             if open_front and k == 0:
                 a += 0.01
-            loop.append(bm.verts.new((rx * math.sin(a), 0.02 - ry * math.cos(a) * (0.8 if a < math.pi / 2 or a > 1.5 * math.pi else 0.9), z)))
+            p = Vector((rx * math.sin(a), cy - ry * math.cos(a), z))
+            p.z += 0.004 * t * math.sin(a * 7)  # طيّات خفيفة تحت
+            loop.append(bm.verts.new(push_out(p, extra * 0.6)))
         rings.append(loop)
     for a_, b_ in zip(rings, rings[1:]):
         for k in range(segs):
@@ -969,7 +1021,7 @@ def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False):
 
 def outfit_thobe():
     top = outfit_tee(0.98, "thobe", M["cotton"], extra=0.018, base=0.009, hem=HIP_Z - 0.12)
-    sk = skirt("thobe_skirt", "outfit", M["cotton"], HIP_Z - 0.02, ANKLE_Z + 0.03, flare=0.05)
+    sk = skirt("thobe_skirt", "outfit", M["cotton"], WAIST_Z + 0.015, ANKLE_Z - 0.02, flare=0.06, extra=0.032)
     col = ring("thobe_collar", "outfit", M["cotton"], (0, NECK_H.y + 0.01, NECK_Z - 0.02), (0.06, 0.058), 0.005, tilt=0.03)
     transfer_weights(col)
     # زرار وشق الياقة
@@ -984,7 +1036,7 @@ def outfit_thobe():
 
 def outfit_abaya():
     top = outfit_tee(0.99, "abaya", M["drape"], extra=0.02, base=0.012, hem=HIP_Z - 0.12)
-    sk = skirt("abaya_skirt", "outfit", M["drape"], HIP_Z - 0.02, 0.025, flare=0.08)
+    sk = skirt("abaya_skirt", "outfit", M["drape"], WAIST_Z + 0.015, 0.025, flare=0.09, extra=0.034)
     return [top, sk]
 
 
@@ -1097,9 +1149,41 @@ def tangent(v, nor):
     return (v - nor * v.dot(nor)).normalized() if (v - nor * v.dot(nor)).length > 1e-6 else v.normalized()
 
 
+def curl_strand(s, curl, curl_r, ramp=(0.0, 0.15)):
+    """لفّة حلزونية على الشعرة الدليلة (وأبناؤها يلفّون معها = خصلة كيرلي مرتبة)."""
+    ph = random.random() * 6.28
+    k = random.uniform(0.85, 1.15)
+    # نقاط كفاية لكل لفّة (~10)
+    n = max(len(s), int(curl * k / (2 * math.pi) * 10) + 3)
+    if n > len(s):
+        src = s
+        s = []
+        for j in range(n):
+            u = j / (n - 1) * (len(src) - 1)
+            i0 = min(int(u), len(src) - 2)
+            s.append(src[i0].lerp(src[i0 + 1], u - i0))
+    ns = []
+    a = None
+    for i, p in enumerate(s):
+        t = i / (len(s) - 1)
+        d = (s[min(i + 1, len(s) - 1)] - s[max(i - 1, 0)]).normalized()
+        # إطار ينتقل مع الشعرة (بدون قفزات لما تلف)
+        a = d.orthogonal() if a is None else a - d * a.dot(d)
+        if a.length < 1e-6:
+            a = d.orthogonal()
+        a.normalize()
+        b = d.cross(a)
+        ang = ph + t * curl * k
+        ns.append(p + (a * math.cos(ang) + b * math.sin(ang)) * curl_r * smoothstep(ramp[0], ramp[1], t))
+    return ns
+
+
 def make_curves(name, strands, radius_root, radius_tip, mat, cname, children=0, spread=0.003, clump=0.6, frizz=0.0,
-                curl=0.0, curl_r=0.0):
+                curl=0.0, curl_r=0.0, curl_ramp=(0.0, 0.15)):
     """يبني كائن Curves من الشعرات الدليلة (+ شعرات أبناء حواليها)."""
+    if curl:
+        strands = [curl_strand(s, curl, curl_r, curl_ramp) for s in strands]
+        frizz = 0.0
     allp = []
     for s in strands:
         allp.append(s)
@@ -1114,23 +1198,6 @@ def make_curves(name, strands, radius_root, radius_tip, mat, cname, children=0, 
                     q = q + Vector((random.gauss(0, frizz), random.gauss(0, frizz), random.gauss(0, frizz))) * t
                 ns.append(q)
             allp.append(ns)
-    if curl:
-        out = []
-        for s in allp:
-            ph = random.random() * 6.28
-            ns = []
-            for i, p in enumerate(s):
-                t = i / (len(s) - 1)
-                if 0 < i < len(s) - 1:
-                    d = (s[i + 1] - s[i - 1]).normalized()
-                else:
-                    d = (s[min(i + 1, len(s) - 1)] - s[max(i - 1, 0)]).normalized()
-                a = d.orthogonal().normalized()
-                b = d.cross(a)
-                ang = ph + t * curl
-                ns.append(p + (a * math.cos(ang) + b * math.sin(ang)) * curl_r * smoothstep(0, 0.2, t))
-            out.append(ns)
-        allp = out
     cv = bpy.data.hair_curves.new(name)
     cv.add_curves([len(s) for s in allp])
     flat = [c for s in allp for p in s for c in p]
@@ -1220,15 +1287,16 @@ def hair_short(G, curly=False):
             print("  root", tuple(round(c, 3) for c in rel(s_[0])), "end", tuple(round(c, 3) for c in rel(s_[-1])),
                   "len", round(sum((s_[i + 1] - s_[i]).length for i in range(len(s_) - 1)), 3))
     if curly:
-        return [make_curves("hair_curly", strands, 0.0005, 0.00025, M["hair"], "hairF_curly", children=7,
-                            spread=0.0035, clump=0.4, curl=22, curl_r=0.0028)]
+        return [make_curves("hair_curly", strands, 0.0005, 0.00028, M["hair"], "hairF_curly", children=8,
+                            spread=0.0016, clump=0.15, curl=26, curl_r=0.0034)]
     return [make_curves("hair_short", strands, 0.00045, 0.00018, M["hair"], "hairF_short", children=8, spread=0.0016,
                         clump=0.35, frizz=0.00005)]
 
 
 def hair_long(G, curly=False, length=None, cname="hairF_long"):
     """شعر طويل بفرق بالنص، ينزل ورا الكتوف (length يقصّره: للولد لين الكتف، وللبنت قصة bob)."""
-    rr = roots("long", 3200, lambda c: hairline_ok(c, front=0.012))
+    # الكيرلي: خصل أقل وأتخن (كل خصلة لفّة واضحة) بدل شعرات كثيرة كل وحدة تلف لحالها
+    rr = roots("long", 3200 if not curly else 1100, lambda c: hairline_ok(c, front=0.012))
     rot = G.rot
     strands = []
     for root, nor in rr:
@@ -1255,8 +1323,8 @@ def hair_long(G, curly=False, length=None, cname="hairF_long"):
         strands.append(G.strand(rp, np_, L, 22, dfn, 0.0, lambda t: 0.004 + 0.012 * smoothstep(0, 0.3, t),
                                 hug=lambda t: 0.003 + 0.5 * smoothstep(0.15, 0.4, t)))
     if curly:
-        return [make_curves("hair_lcurly", strands, 0.0006, 0.0003, M["hair"], "hairF_curly", children=8,
-                            spread=0.005, clump=0.2, curl=40, curl_r=0.008)]
+        return [make_curves("hair_lcurly", strands, 0.00055, 0.0003, M["hair"], "hairF_curly", children=26,
+                            spread=0.0032, clump=0.35, curl=34, curl_r=0.014, curl_ramp=(0.08, 0.4))]
     return [make_curves("hair_long", strands, 0.00045, 0.0002, M["hair"], cname, children=9,
                         spread=0.0025 if length else 0.004, clump=0.55 if length else 0.4,
                         frizz=0.00025 if length else 0.0008)]
@@ -1264,7 +1332,8 @@ def hair_long(G, curly=False, length=None, cname="hairF_long"):
 
 def hair_bun(G):
     """ذيل حصان مرفوع (كعكة): يتجمع ورا الراس ويلتف."""
-    rr = roots("long", 3200, lambda c: hairline_ok(c, front=0.012))
+    # الكيرلي: خصل أقل وأتخن (كل خصلة لفّة واضحة) بدل شعرات كثيرة كل وحدة تلف لحالها
+    rr = roots("long", 3200 if not curly else 1100, lambda c: hairline_ok(c, front=0.012))
     rot = G.rot
     gather_rest = HEAD_C + Vector((0, 0.085, 0.045))
     gp = G.hm @ gather_rest
@@ -1450,28 +1519,75 @@ def drape(name, cname, mat, z_top, r_top, hem_fn, r_bot, center_y, off=0.02, seg
 
 
 def cover_hijab():
-    """حجاب (شيلة): يلف الراس، وينزل حوالين الرقبة على الكتوف والصدر بطرف دائري."""
-    jaw_z = MOUTH.z - 0.035
+    """حجاب (شيلة) ملفوف: يحاوط الوجه بشكل بيضاوي مرتب (من خط الشعر لتحت الذقن)،
+    ويغطي الراس والرقبة وينزل على الكتوف والصدر بطرف ناعم."""
+    def in_face(v):
+        co = v.co
+        r = rel(co)
+        # الوجه بس (الجلد اللي يطالع قدام)، مو الحلق اللي تحت الذقن
+        if r.y > -0.02:
+            return False
+        # الحلق اللي تحت الذقن يطالع تحت؛ العيون والشفايف والخشم قدام وعميقة
+        if r.y > -0.06 and (v.normal.y > -0.3 or v.normal.z < -0.5):
+            return False
+        zc, hz = (0.024 + -0.128) / 2, (0.024 + 0.128) / 2
+        rx = 0.061 - 0.012 * max(0.0, (r.z - zc) / hz) ** 2  # أضيق شوي فوق
+        return (r.x / rx) ** 2 + ((r.z - zc) / hz) ** 2 < 1
+
+    def hem(co):
+        a = math.atan2(co.x, -(co.y - NECK_H.y))
+        front = (1 + math.cos(a)) / 2
+        # طرف مدوّر (U): أعمق بالنص وقدام، ويرتفع ناعم للكتوف
+        w = max(0.0, 1 - (co.x / 0.16) ** 2) ** 0.7
+        return NECK_Z - 0.035 - (0.02 + 0.08 * front ** 2) * w
 
     def keep(v):
-        if head_weight(v) < 0.3 or v.co.z < jaw_z - 0.01:
+        co = v.co
+        if arm_side(v, 0.4):
             return False
-        return not face_hole(0.064, 0.075, -0.1)(v.co)
+        if in_face(v):
+            return False
+        if co.z < hem(co):
+            return False
+        return abs(co.x) < 0.16
 
     def push(co, v):
-        return lerp(0.016, 0.026, smoothstep(-0.04, 0.08, rel(co).z))
-    head = body_garment("hijab", "cover_hijab", M["hijab"], keep, push, smooth=18, thickness=0.002, min_off=0.014)
+        r = rel(co)
+        head = smoothstep(-0.13, -0.06, r.z)
+        back = smoothstep(0.0, 0.08, r.y) * smoothstep(-0.06, 0.02, r.z)
+        sh = smoothstep(0.06, 0.12, abs(co.x))  # على الكتوف القماش ينزل ويلزق
+        return lerp(lerp(0.03, 0.011, head), 0.007, sh) + 0.012 * back * (1 - sh)  # الرقبة واسعة (القماش ما يلزق)، الراس مرتب
+    # الأذنين تنغطى: نسطّحها على الراس في جسم push_out
+    flat = REST_BM.copy()
+    for v in flat.verts:
+        r = rel(v.co)
+        if abs(r.x) > 0.058 and -0.07 < r.z < 0.035 and -0.05 < r.y < 0.04:
+            v.co.x = math.copysign(0.058, r.x) + HEAD_C.x
+    PUSH_BVH[0] = BVHTree.FromBMesh(flat)
+    try:
+        o = body_garment("hijab", "cover_hijab", M["hijab"], keep, push, smooth=30, thickness=0.0022, min_off=0.009)
+    finally:
+        PUSH_BVH[0] = None
+        flat.free()
+    return [o]
 
-    def hem(a):
-        front = (1 + math.cos(a)) / 2
-        return NECK_Z - 0.09 - 0.06 * front ** 2
-    dr = drape("hijab_drape", "cover_hijab", M["hijab"], jaw_z + 0.005, 0.075, hem, 0.21, NECK_H.y + 0.01, off=0.024)
-    return [head, dr]
 
+def cover_ghutra(kind="ghutra"):
+    """غترة (بيضا) أو شماغ (أحمر وأبيض): فوق الراس بطيّة قدام، والطرفين ينزلون على الكتوف."""
+    mat = M["white"] if kind == "ghutra" else M["shemagh"]
+    cn, cf = f"cover_{kind}", f"coverFixed_{kind}"
+    hole = face_hole(0.07, 0.035, -0.2, back=-0.02)
 
-def cover_ghutra():
-    shell = head_cover("ghutra_top", "cover_ghutra", M["white"], face_hole(0.07, 0.035, -0.2, back=-0.02), 0.016, 0.012,
-                       smooth=10)
+    def keep(v):
+        return head_weight(v) >= 0.3 and not hole(v.co)
+
+    def push(co, v):
+        r = rel(co)
+        base = lerp(0.012, 0.016, smoothstep(-0.04, 0.08, r.z))
+        # الطيّة (الخشم) فوق الجبهة
+        crease = 0.009 * math.exp(-(r.x / 0.022) ** 2) * smoothstep(-0.03, -0.08, r.y) * smoothstep(0.0, 0.05, r.z)
+        return base + crease
+    shell = body_garment(f"{kind}_top", cn, mat, keep, push, smooth=10, thickness=0.002, min_off=0.006)
     # الطرفين: يتدلّى من الراس للكتوف ومفتوح قدام
     top_r = 0.1
     prof = []
@@ -1482,11 +1598,18 @@ def cover_ghutra():
         prof.append((r, z))
     bm = lathe_bm(prof, segs=72, center=(0, HEAD_C.y + 0.01, HEAD_C.z + 0.01), squash=(1.0, 0.95),
                   angle=(math.radians(36), math.radians(324)))
+    z_top = HEAD_C.z + 0.01
     for v in bm.verts:
         a = math.atan2(v.co.x, -(v.co.y - HEAD_C.y))
-        v.co.z += 0.004 * math.sin(a * 9)
+        front = (1 + math.cos(a)) / 2
+        t = smoothstep(0.0, 0.25, z_top - v.co.z)
+        # الطرفين قدام أطول (ينزلون على الصدر)، وطيّات تكبر كل ما نزل
+        v.co.z = z_top + (v.co.z - z_top) * (1 + 0.45 * front ** 2)
+        d = Vector((v.co.x, v.co.y - HEAD_C.y, 0))
+        if d.length > 1e-6:
+            v.co += d.normalized() * (0.007 * t * math.sin(a * 8) + 0.004 * t)
         v.co = push_out(v.co, 0.012)
-    drape = obj_from_bm(bm, "ghutra_drape", M["white"], "cover_ghutra")
+    drape = obj_from_bm(bm, f"{kind}_drape", mat, cn)
     transfer_weights(drape)
     solidify(drape, 0.002)
     subsurf(drape, 1)
@@ -1516,7 +1639,7 @@ def cover_ghutra():
             for j in range(n_t):
                 j2 = (j + 1) % n_t
                 bm.faces.new((a_[j], b_[j], b_[j2], a_[j2]))
-        c = obj_from_bm(bm, f"agal{k}", M["agal"], "coverFixed_ghutra")
+        c = obj_from_bm(bm, f"agal{kind}{k}", M["agal"], cf)
         transfer_weights(c)
         parts.append(c)
     return parts
@@ -1888,12 +2011,12 @@ PROPS = {"writing": prop_notebook, "writing1": prop_notebook, "writingG": prop_n
          "chin": prop_book_flat, "chin1": prop_book_flat}
 
 # ═══════════════ الخيارات لكل جنس ═══════════════
-STYLES = {"m": ["short", "long", "curly", "cap", "ghutra"], "f": ["long", "short", "bun", "curly", "hijab"]}[args.gender]
+STYLES = {"m": ["short", "long", "curly", "cap", "ghutra", "shemagh"], "f": ["long", "short", "bun", "curly", "hijab"]}[args.gender]
 OUTFITS = {"m": ["tee", "hoodie", "sweater", "jacket", "thobe"],
            "f": ["teeLong", "hoodie", "sweater", "jacket", "abaya"]}[args.gender]
 OUTFIT_FN = {"tee": lambda: [outfit_tee()], "teeLong": outfit_teelong, "hoodie": outfit_hoodie,
              "sweater": outfit_sweater, "jacket": outfit_jacket, "thobe": outfit_thobe, "abaya": outfit_abaya}
-COVER_FN = {"hijab": cover_hijab, "ghutra": cover_ghutra, "cap": cover_cap}
+COVER_FN = {"hijab": cover_hijab, "ghutra": cover_ghutra, "shemagh": lambda: cover_ghutra("shemagh"), "cap": cover_cap}
 
 
 def rename_coll(objs, key):
@@ -2061,7 +2184,7 @@ def build_hairs():
             hair_long(G)
         elif st == "bun":
             hair_bun(G)
-        if f"hairF_{st}" not in VARIANTS and st not in ("hijab", "ghutra"):
+        if f"hairF_{st}" not in VARIANTS and st not in ("hijab", "ghutra", "shemagh"):
             VARIANTS.append(f"hairF_{st}")
     brows(G)
     if MALE:
