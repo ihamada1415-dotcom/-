@@ -2,7 +2,7 @@
 
   python3 tools/audio/make_sounds.py --out assets/sounds
 
-الأصوات الخلفية تتكرر بدون قطع (نهايتها تذوب في بدايتها)، وتنحفظ M4A (AAC، تشتغل على iOS وأندرويد والويب) لو ffmpeg
+الأصوات الخلفية تتكرر بدون قطع (نهايتها تذوب في بدايتها)، وتنحفظ MP3 (تشتغل على iOS وأندرويد والويب) لو ffmpeg
 موجود (أصغر بكثير)، وإلا WAV.
 """
 
@@ -68,8 +68,8 @@ def save(name, x, stereo_width=0.0):
         w.setframerate(SR)
         w.writeframes(pcm.tobytes())
     if shutil.which("ffmpeg"):
-        out = os.path.join(args.out, name + ".m4a")
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-c:a", "aac", "-b:a", "72k", out], check=True)
+        out = os.path.join(args.out, name + ".mp3")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-c:a", "libmp3lame", "-b:a", "96k", out], check=True)
         os.remove(wav)
         print(name, os.path.getsize(out) // 1024, "KB")
     else:

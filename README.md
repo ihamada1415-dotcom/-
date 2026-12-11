@@ -115,7 +115,7 @@ bvenv/bin/python tools/blender/library_scene.py --out assets/library --scale 2 -
 ### الأصوات
 
 كل الأصوات مولّدة بالكود (numpy) بدون أي ملفات خارجية، والحلقات تتكرر بدون قطع
-(crossfade). تطلع بصيغة AAC (`.m4a`) عشان تشتغل على iOS وأندرويد والويب:
+(crossfade). تطلع بصيغة MP3 عشان تشتغل على iOS وأندرويد والويب:
 
 ```bash
 python3 -m pip install numpy && python3 tools/audio/make_sounds.py   # يحتاج ffmpeg

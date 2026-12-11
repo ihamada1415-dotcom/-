@@ -74,7 +74,7 @@ class SoundService {
       if (_playing == file) return;
       _playing = file;
       await p.setReleaseMode(ReleaseMode.loop);
-      await p.play(AssetSource('sounds/$file.m4a'), volume: volume);
+      await p.play(AssetSource('sounds/$file.mp3'), volume: volume);
     } catch (e) {
       debugPrint('ambient: $e');
     }
@@ -91,7 +91,7 @@ class SoundService {
     if (!_available) return;
     try {
       final p = _fx ??= AudioPlayer(playerId: 'fx');
-      await p.play(AssetSource('sounds/${e.name}.m4a'), volume: 0.8);
+      await p.play(AssetSource('sounds/${e.name}.mp3'), volume: 0.8);
     } catch (err) {
       debugPrint('fx: $err');
     }
