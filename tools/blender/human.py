@@ -367,7 +367,7 @@ def mat_shemagh():
     n, l, b = nodes(m)
     v = tex_coord(m, "Object")
     ch = n.new("ShaderNodeTexChecker")
-    ch.inputs["Scale"].default_value = 46
+    ch.inputs["Scale"].default_value = 95
     ch.inputs["Color1"].default_value = (*srgb("a3161f"), 1)
     ch.inputs["Color2"].default_value = (*srgb("f1ede6"), 1)
     l.new(v, ch.inputs["Vector"])
@@ -973,9 +973,11 @@ def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False, extra
     for i, z in enumerate(zs):
         t = i / rows
         xm, yf, yb = ext[i]
-        rx = xm + extra + flare * t
+        # من فوق يلتصق بالقماش اللي فوقه (بدون درجة عند الخصر)، ويوسع تدريجيًا
+        e = lerp(0.008, extra, smoothstep(0.0, 0.3, t))
+        rx = xm + e + flare * t
         cy = (yf + yb) / 2
-        ry = (yb - yf) / 2 + extra + flare * t * 0.7
+        ry = (yb - yf) / 2 + e + flare * t * 0.7
         loop = []
         for k in range(segs):
             a = 2 * math.pi * k / segs
@@ -983,7 +985,7 @@ def skirt(name, cname, mat, top_z, bottom_z, flare=0.05, open_front=False, extra
                 a += 0.01
             p = Vector((rx * math.sin(a), cy - ry * math.cos(a), z))
             p.z += 0.004 * t * math.sin(a * 7)  # طيّات خفيفة تحت
-            loop.append(bm.verts.new(push_out(p, extra * 0.6)))
+            loop.append(bm.verts.new(push_out(p, e * 0.6)))
         rings.append(loop)
     for a_, b_ in zip(rings, rings[1:]):
         for k in range(segs):
@@ -2413,7 +2415,7 @@ if args.render:
     only = set(args.only.split(",")) if args.only else None
     manifest = {"cell": [CELL_W, CELL_H], "origin": [CELL_U0, CELL_V0], "pxPerUnit": PX_PER_UNIT, "frames": {}}
     man_path = os.path.join(args.out, "raw", "manifest.json")
-    if only and os.path.exists(man_path):
+    if (only or args.layers) and os.path.exists(man_path):
         # دفعة من اللقطات (--only): نكمّل على المانيفست اللي قبل
         with open(man_path) as f:
             manifest["frames"] = json.load(f).get("frames", {})
