@@ -29,8 +29,11 @@ class LibraryArt {
   static String table(int row) => 'assets/library/table_$row.png';
   static String props(int row) => 'assets/library/props_$row.png';
 
+  static const backgrounds = ['assets/library/bg_sunset.jpg', 'assets/library/bg_rain.jpg'];
+
   static List<String> get all => [
         background,
+        ...backgrounds,
         for (var r = 0; r < SceneLayout.rows; r++) ...[chairs(r), table(r), props(r)],
       ];
 
@@ -145,4 +148,77 @@ class VignettePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(VignettePainter old) => false;
+}
+
+
+/// الشباك بالمشهد (من layout.json).
+const sceneWindow = Rect.fromLTRB(139.38, 133.49, 248.98, 339.06);
+
+/// ليلة مطر: خيوط مطر على الشباك، وبرق كل شوي.
+class RainPainter extends CustomPainter {
+  const RainPainter(this.t);
+  final double t;
+
+  static final _drops = List.generate(70, (i) {
+    final r = math.Random(i * 7 + 3);
+    return (x: r.nextDouble(), speed: 0.55 + r.nextDouble() * 0.6, len: 8 + r.nextDouble() * 14, phase: r.nextDouble());
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / SceneLayout.width, size.height / SceneLayout.height);
+    final w = sceneWindow;
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndCorners(w,
+        topLeft: Radius.circular(w.width / 2), topRight: Radius.circular(w.width / 2)));
+    final p = Paint()
+      ..strokeWidth = 0.8
+      ..strokeCap = StrokeCap.round;
+    for (final d in _drops) {
+      final y = w.top + ((t * d.speed + d.phase) % 1.0) * (w.height + 30) - 20;
+      final x = w.left + d.x * w.width + (y - w.top) * 0.06;
+      p.color = const Color(0xFFB9CCE6).withValues(alpha: 0.18 + 0.2 * d.speed / 1.15);
+      canvas.drawLine(Offset(x, y), Offset(x + d.len * 0.06, y + d.len), p);
+    }
+    canvas.restore();
+    // برق: ومضتين سريعة كل ~13 ثانية
+    final c = t % 13.0;
+    final flash = c < 0.08 ? 1.0 : (c > 0.18 && c < 0.26 ? 0.6 : 0.0);
+    if (flash > 0) {
+      canvas.drawRect(w, Paint()..color = const Color(0xFFDDE8FF).withValues(alpha: 0.55 * flash));
+      canvas.drawRect(Offset.zero & const Size(SceneLayout.width, SceneLayout.height),
+          Paint()..color = const Color(0xFFB8C8FF).withValues(alpha: 0.06 * flash)..blendMode = BlendMode.plus);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(RainPainter old) => old.t != t;
+}
+
+/// الغروب: ضو برتقالي دافي جاي من الشباك على الطاولات والشخصيات.
+class SunsetGlowPainter extends CustomPainter {
+  const SunsetGlowPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / SceneLayout.width, size.height / SceneLayout.height);
+    const c = Offset(195, 300);
+    canvas.drawRect(
+      const Rect.fromLTWH(0, 0, SceneLayout.width, SceneLayout.height),
+      Paint()
+        ..blendMode = BlendMode.softLight
+        ..shader = RadialGradient(colors: [
+          const Color(0xFFFFA45C).withValues(alpha: 0.55),
+          const Color(0xFFFF8A4C).withValues(alpha: 0.18),
+          const Color(0x00000000),
+        ], stops: const [0, 0.5, 1]).createShader(Rect.fromCircle(center: c, radius: 420)),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(SunsetGlowPainter old) => false;
 }

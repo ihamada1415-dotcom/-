@@ -11,6 +11,7 @@
 - **غرف خاصة**: تسوي غرفة وتعطي الكود (6 خانات) لأصحابك، أو تدعو أصدقاءك منها مباشرة. صاحب الغرفة يغيّر اسمها، وغرفك تنحفظ للرجوع السريع.
 - **الأصدقاء 👥**: كل واحد له كود صداقة. تشوف مين يركّز الحين ووين، وتنضم له بضغطة، ومعكم ترتيب حسب مجموع التركيز.
 - **المستويات والأوسمة 🏅**: كل دقيقة تركيز ترفع مستواك (زائر ← قارئ ← باحث ← ... ← راوي)، و12 وسام (سلسلة أيام، جلسة طويلة، سهران يذاكر...)، ولبس جديد ينفتح بالمستوى.
+- **الجو 🎧**: ثلاث أوقات للمكتبة (الليل، الغروب، ليلة مطر مع خيوط مطر وبرق على الشباك)، وأصوات خلفية تدور بلا انقطاع (مكتبة، مطر، مدفأة، هدوء)، ومؤثرات لما تجلس وتخلّص أو تحرق.
 
 | الرئيسية | المكتبة | أثناء الجلسة | حرقت الروم |
 |---|---|---|---|
@@ -20,7 +21,11 @@
 |---|---|---|
 | ![](docs/screenshots/screen_friends.png) | ![](docs/screenshots/screen_stats.png) | ![](docs/screenshots/screen_avatar.png) |
 
-**الشكل:** شخصيات مرسومة بالكود (`CharacterPainter`): رمش، تقليب صفحات، تعابير، مشي، واحتفال. ومعها خيارات تخصيص: غترة، شماغ، حجاب، ثوب، عباية وغيرها. المكتبة مرسومة بطبقات: نافذة ليلية، رفوف، لمبات معلّقة بإضاءة، غبار طاير، وجمر أو نجوم لما أحد يحرق أو ينجح. الواجهة زجاجية داكنة بخط IBM Plex Sans Arabic، ومعها اهتزاز خفيف عند اللمس، وزر استسلام بالضغط المطوّل عشان ما تحرق بالغلط.
+| الجو والأصوات | ليلة مطر |
+|---|---|
+| ![](docs/screenshots/screen_ambience.png) | ![](docs/screenshots/screen_library_rain.png) |
+
+**الشكل:** شخصيات مرسومة بالكود (`CharacterPainter`): رمش، تقليب صفحات، تعابير، مشي، واحتفال. ومعها خيارات تخصيص: غترة وعقال، حجاب، كاب، ثوب، عباية وغيرها. المكتبة مرسومة بطبقات: نافذة ليلية، رفوف، لمبات معلّقة بإضاءة، غبار طاير، وجمر أو نجوم لما أحد يحرق أو ينجح. الواجهة زجاجية داكنة بخط IBM Plex Sans Arabic، ومعها اهتزاز خفيف عند اللمس، وزر استسلام بالضغط المطوّل عشان ما تحرق بالغلط.
 
 ## التقنيات
 Flutter (Riverpod، go_router، CustomPainter) و Firebase (Auth مجهول، Firestore، Realtime Database للحضور، Cloud Functions).
@@ -102,6 +107,18 @@ cd rules-test && npm install && npm test   # قواعد الأمان على Emul
 ```bash
 python3 -m venv bvenv && bvenv/bin/pip install bpy
 bvenv/bin/python tools/blender/library_scene.py --out assets/library --scale 2 --samples 96
+# خلفيات الأجواء (تطلع bg_sunset.jpg و bg_rain.jpg بنفس الكاميرا):
+bvenv/bin/python tools/blender/library_scene.py --out assets/library --scale 2 --samples 96 --theme sunset
+bvenv/bin/python tools/blender/library_scene.py --out assets/library --scale 2 --samples 96 --theme rain
+```
+
+### الأصوات
+
+كل الأصوات مولّدة بالكود (numpy) بدون أي ملفات خارجية، والحلقات تتكرر بدون قطع
+(crossfade). تطلع بصيغة AAC (`.m4a`) عشان تشتغل على iOS وأندرويد والويب:
+
+```bash
+python3 -m pip install numpy && python3 tools/audio/make_sounds.py   # يحتاج ffmpeg
 ```
 
 ### الشخصيات الثلاثية الأبعاد

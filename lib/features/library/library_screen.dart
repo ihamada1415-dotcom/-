@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../ambience/ambience.dart';
+import '../ambience/ambience_sheet.dart';
 import '../../providers.dart';
 import '../progress/progress.dart';
 import '../social/room_sheet.dart';
@@ -60,6 +62,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   void initState() {
     super.initState();
     _resolveRoom();
+    _sound = ref.read(soundServiceProvider);
+    // نشغّل صوت الخلفية المختار أول ما تدخل
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final a = ref.read(ambienceProvider);
+      _sound.setAmbient(a.ambient, a.volume);
+    });
+  }
+
+  late final SoundService _sound;
+
+  void _fx(Effect e) {
+    if (ref.read(ambienceProvider).effects) _sound.play(e);
   }
 
   Future<void> _resolveRoom() async {
@@ -84,6 +99,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   @override
   void dispose() {
+    _sound.pause();
     _session?.dispose();
     super.dispose();
   }
@@ -142,6 +158,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       )..addListener(_onSessionChanged);
       unawaited(WakelockPlus.enable().catchError((_) {}));
       controller.start(duration);
+      _fx(Effect.sit);
       // أصدقاؤك يشوفون إنك تركّز الحين ويقدرون ينضمون
       unawaited(ref
           .read(socialRepositoryProvider)
@@ -176,11 +193,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
   }
 
+  SessionStatus? _lastStatus;
+
   void _onSessionChanged() {
     final s = _session;
     if (s == null) return;
-    if (s.status == SessionStatus.burned) HapticFeedback.heavyImpact();
-    if (s.status == SessionStatus.completed) HapticFeedback.mediumImpact();
+    if (s.status == SessionStatus.burned && _lastStatus != s.status) {
+      HapticFeedback.heavyImpact();
+      _fx(Effect.burn);
+    }
+    if (s.status == SessionStatus.completed && _lastStatus != s.status) {
+      HapticFeedback.mediumImpact();
+      _fx(Effect.success);
+    }
+    _lastStatus = s.status;
     if (!s.isRunning) {
       final uid = ref.read(uidProvider);
       if (uid != null) unawaited(ref.read(socialRepositoryProvider).clearFocus(uid).catchError((_) {}));
@@ -269,6 +295,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       myUid: ref.watch(uidProvider),
                       onEvent: _onSceneEvent,
                       ready: seatsAsync.hasValue,
+                      place: ref.watch(ambienceProvider.select((a) => a.place)),
                     ),
                   ),
                 ),
@@ -298,6 +325,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 count: seats.length,
                 onBack: running ? _confirmLeave : () => context.pop(),
                 onInfo: room == null || room.isPublic ? null : () => showRoomSheet(context, room),
+                onAmbience: () => showAmbienceSheet(context),
               ),
               const SizedBox(height: 10),
               for (final t in _toasts)
@@ -333,7 +361,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.code, required this.count, required this.onBack, this.onInfo});
+  const _TopBar({
+    required this.title,
+    required this.code,
+    required this.count,
+    required this.onBack,
+    this.onInfo,
+    this.onAmbience,
+  });
+
+  final VoidCallback? onAmbience;
 
   final String title;
   final String? code;
@@ -395,6 +432,10 @@ class _TopBar extends StatelessWidget {
           ]),
         ),
       ),
+      if (onAmbience != null) ...[
+        const SizedBox(width: 10),
+        GlassIconButton(icon: Icons.headphones_rounded, tooltip: 'الجو والأصوات', onTap: onAmbience!),
+      ],
     ]);
   }
 }

@@ -65,6 +65,16 @@ void main() {
     await settle(tester, ms: 1500);
     await snap(tester, find.byKey(const Key('app')), 'screen_library');
 
+    // لوحة الجو: نختار ليلة مطر
+    await tester.tap(find.byTooltip('الجو والأصوات'));
+    await settle(tester, ms: 900);
+    await tester.tap(find.text('🌧️ ليلة مطر'));
+    await settle(tester, ms: 600);
+    await snap(tester, find.byKey(const Key('app')), 'screen_ambience');
+    await tester.tapAt(const Offset(200, 120));
+    await settle(tester, ms: 1200);
+    await snap(tester, find.byKey(const Key('app')), 'screen_library_rain');
+
     await tester.tap(find.text('اجلس وابدأ التركيز'));
     await settle(tester, ms: 3000);
     expect(find.text('اضغط مطوّل للاستسلام'), findsOneWidget);

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../avatar/avatar_model.dart';
 import '../avatar/character_painter.dart';
 import '../rooms/room_models.dart';
+import '../ambience/ambience.dart';
 import 'library_backdrop.dart';
 import 'scene_layout.dart';
 
@@ -46,7 +47,17 @@ class _Particle {
 /// المكتبة: صفين طاولات بمنظور، الشخصيات تدخل من اليمين وتمشي ورا الطاولة
 /// لين كرسيها وتجلس تقرأ. اللي يحرق الروم يقوم وتطلع منه جمرات 🔥 ويمشي برا.
 class LibraryScene extends StatefulWidget {
-  const LibraryScene({super.key, required this.seats, this.myUid, this.onEvent, this.ready = true});
+  const LibraryScene({
+    super.key,
+    required this.seats,
+    this.myUid,
+    this.onEvent,
+    this.ready = true,
+    this.place = Place.night,
+  });
+
+  /// الوقت والجو (ليل، غروب، مطر).
+  final Place place;
 
   final List<Seat> seats;
   final String? myUid;
@@ -258,7 +269,10 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final glow = 0.94 + 0.06 * math.sin(_now * 2.1);
-    final children = <Widget>[LibraryArt.layer(LibraryArt.background)];
+    final children = <Widget>[LibraryArt.layer(widget.place.background)];
+    if (widget.place == Place.rain) {
+      children.add(Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: RainPainter(_now)))));
+    }
     final tags = <Widget>[];
 
     for (var row = 0; row < SceneLayout.rows; row++) {
@@ -312,6 +326,8 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
         child: Stack(children: [
           ...children,
           Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: AmbientPainter(_now)))),
+          if (widget.place == Place.sunset)
+            const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: SunsetGlowPainter()))),
           Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _ParticlesPainter(_particles, _now)))),
           const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: VignettePainter()))),
           ...tags,

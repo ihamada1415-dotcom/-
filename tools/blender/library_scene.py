@@ -30,6 +30,8 @@ ap.add_argument("--out", default="assets/library")
 ap.add_argument("--scale", type=float, default=2.0)  # 390×660 × scale
 ap.add_argument("--samples", type=int, default=96)
 ap.add_argument("--only", default="")  # طبقة وحدة للتجربة
+# المكان: night (المكتبة بالليل)، sunset (وقت الغروب)، rain (ليلة ممطرة). غير night يرندر الخلفية بس.
+ap.add_argument("--theme", default="night", choices=["night", "sunset", "rain"])
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
 args = ap.parse_args(argv)
 OUT = os.path.abspath(args.out)
@@ -383,8 +385,9 @@ def mat_night_sky():
     sep = n.new("ShaderNodeSeparateXYZ")
     l.new(tc.outputs["Generated"], sep.inputs["Vector"])
     ramp = n.new("ShaderNodeValToRGB")
-    ramp.color_ramp.elements[0].color = (*srgb("3a4a78"), 1)
-    ramp.color_ramp.elements[1].color = (*srgb("080c1e"), 1)
+    lo, hi_ = {"night": ("3a4a78", "080c1e"), "sunset": ("ff8a3d", "3b2f6b"), "rain": ("2c3644", "0d1218")}[args.theme]
+    ramp.color_ramp.elements[0].color = (*srgb(lo), 1)
+    ramp.color_ramp.elements[1].color = (*srgb(hi_), 1)
     ramp.color_ramp.elements[0].position = 0.42
     ramp.color_ramp.elements[1].position = 0.8
     l.new(sep.outputs["Y"], ramp.inputs["Fac"])
@@ -417,9 +420,9 @@ def mat_night_sky():
     mx.data_type = "RGBA"
     l.new(hi2.outputs[0], mx.inputs["Factor"])
     l.new(ramp.outputs["Color"], mx.inputs["A"])
-    mx.inputs["B"].default_value = (3, 3, 3.3, 1)
+    mx.inputs["B"].default_value = (3, 3, 3.3, 1) if args.theme == "night" else ramp.color_ramp.elements[1].color
     l.new(mx.outputs["Result"], em.inputs["Color"])
-    em.inputs["Strength"].default_value = 1.0
+    em.inputs["Strength"].default_value = {"night": 1.0, "sunset": 1.15, "rain": 0.8}[args.theme]
     l.new(em.outputs[0], out.inputs["Surface"])
     return m
 
@@ -430,7 +433,7 @@ def mat_city_windows():
     nt = m.node_tree
     n, l = nt.nodes, nt.links
     b = _bsdf(m)
-    b.inputs["Base Color"].default_value = (*srgb("0b0f1c"), 1)
+    b.inputs["Base Color"].default_value = (*srgb({"night": "0b0f1c", "sunset": "3a2a3a", "rain": "141a22"}[args.theme]), 1)
     b.inputs["Roughness"].default_value = 0.9
     tc = n.new("ShaderNodeTexCoord")
     mp = n.new("ShaderNodeMapping")
@@ -451,7 +454,7 @@ def mat_city_windows():
     l.new(fl.outputs[0], white.inputs["Vector"])
     on = n.new("ShaderNodeMath")
     on.operation = "GREATER_THAN"
-    on.inputs[1].default_value = 0.72
+    on.inputs[1].default_value = {"night": 0.72, "sunset": 0.93, "rain": 0.78}[args.theme]
     l.new(white.outputs["Value"], on.inputs[0])
     lit = n.new("ShaderNodeMath")
     lit.operation = "MULTIPLY"
@@ -508,7 +511,7 @@ M = {
     "shade_in": mat_emit("shade_in", (1.0, 0.86, 0.6), 2.5),
     "bulb": mat_emit("bulb", (1.0, 0.8, 0.55), 30.0),
     "sky": mat_night_sky(),
-    "moon": mat_emit("moon", srgb("f4ecd6"), 2.2),
+    "moon": mat_emit("moon", srgb("ffcf7a" if args.theme == "sunset" else "f4ecd6"), 6.0 if args.theme == "sunset" else 2.2),
     "building": mat_city_windows(),
     "curtain": mat_curtain(),
     "iron": mat_basic("iron", srgb("141210"), rough=0.5, metal=0.8),
@@ -756,6 +759,22 @@ gb.inputs["Base Color"].default_value = (0.8, 0.85, 0.95, 1)
 gb.inputs["Roughness"].default_value = 0.02
 gb.inputs["Transmission Weight"].default_value = 1.0
 gb.inputs["IOR"].default_value = 1.05
+if args.theme == "rain":
+    # قطرات وخيوط مطر على الزجاج
+    gn, gL = gm.node_tree.nodes, gm.node_tree.links
+    gtc = gn.new("ShaderNodeTexCoord")
+    gmp = gn.new("ShaderNodeMapping")
+    gmp.inputs["Scale"].default_value = (60, 14, 60)
+    gL.new(gtc.outputs["Object"], gmp.inputs["Vector"])
+    gv = gn.new("ShaderNodeTexVoronoi")
+    gv.feature = "SMOOTH_F1"
+    gL.new(gmp.outputs["Vector"], gv.inputs["Vector"])
+    gbump = gn.new("ShaderNodeBump")
+    gbump.inputs["Strength"].default_value = 0.6
+    gL.new(gv.outputs["Distance"], gbump.inputs["Height"])
+    gL.new(gbump.outputs["Normal"], gb.inputs["Normal"])
+    gb.inputs["Roughness"].default_value = 0.12
+    gb.inputs["Base Color"].default_value = (0.7, 0.78, 0.85, 1)
 gl.data.materials.append(gm)
 link(gl, "room")
 gl.visible_shadow = False
@@ -767,8 +786,12 @@ sky.scale = (14, 6, 1)
 sky.data.materials.append(M["sky"])
 link(sky, "outside")
 sky.visible_shadow = False
-moon = sphere("moon", 0.11, (0.26, WALL_Y + 4.3, 1.5), M["moon"], cname="outside")
-moon.visible_shadow = False
+if args.theme == "night":
+    moon = sphere("moon", 0.11, (0.26, WALL_Y + 4.3, 1.5), M["moon"], cname="outside")
+    moon.visible_shadow = False
+elif args.theme == "sunset":
+    sun = sphere("sun", 0.2, (-0.15, WALL_Y + 4.3, 0.55), M["moon"], cname="outside")
+    sun.visible_shadow = False
 for i in range(18):
     bw = random.uniform(0.35, 0.8)
     top = random.uniform(-0.3, 0.75)
@@ -776,7 +799,12 @@ for i in range(18):
     by = WALL_Y + random.uniform(2.4, 4.0)
     b = box(f"bld{i}", (bw, 0.4, top + 3), (bx, by, top - (top + 3) / 2), M["building"], bevel=0, cname="outside")
     b.visible_shadow = False
-area_light("moonlight", (2.5, WALL_Y + 4, 5), (math.radians(-60), 0, math.radians(180 + 20)), 2.0, 180, (0.55, 0.65, 1.0))
+if args.theme == "sunset":
+    # شمس الغروب: ضو دافي واطي يدخل من الشباك
+    area_light("sunlight", (-0.3, WALL_Y + 3, 1.8), (math.radians(-80), 0, math.radians(180)), 1.6, 900, (1.0, 0.62, 0.32))
+else:
+    area_light("moonlight", (2.5, WALL_Y + 4, 5), (math.radians(-60), 0, math.radians(180 + 20)), 2.0,
+               180 if args.theme == "night" else 110, (0.55, 0.65, 1.0))
 
 # ستاير
 for sx in (-1, 1):
@@ -1135,9 +1163,13 @@ with open(os.path.join(OUT, "layout.json"), "w") as f:
     json.dump(layout, f, indent=2)
 print("LAYOUT", json.dumps(layout))
 
+if args.theme != "night":
+    LAYERS = [("bg", ["room", "outside"], False)]
 for name, vis, transparent in LAYERS:
     if args.only and name not in args.only.split(","):
         continue
+    if args.theme != "night":
+        name = f"bg_{args.theme}"
     set_layer(vis)
     scene.render.film_transparent = transparent
     if transparent:
