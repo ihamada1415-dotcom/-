@@ -49,17 +49,17 @@ class SceneLayout {
   static double charHeight(int row) => charWidth(row) * 1.5;
 
   static double tableTop(int row) => row == 0 ? 434.0 : 604.0;
-  static double tableLeft(int row) => row == 0 ? 34.34 : 3.74;
+  static double tableLeft(int row) => row == 0 ? 29.94 : -1.5;
   static double tableRight(int row) => width - tableLeft(row);
 
   static const _aisle = [
-    [178.0, 212.0],
-    [174.0, 216.0],
+    [170.79, 219.21],
+    [166.18, 223.82],
   ];
 
   static const _seatXs = [
-    [69.83, 119.9, 169.97, 220.03, 270.1, 320.17],
-    [45.99, 105.59, 165.2, 224.8, 284.41, 344.01],
+    [54.15, 100.37, 146.58, 243.42, 289.63, 335.85],
+    [27.32, 82.34, 137.36, 252.64, 307.66, 362.68],
   ];
 
   static double seatX(int seatIndex) => _seatXs[rowOf(seatIndex)][seatIndex % seatsPerRow];
@@ -75,7 +75,7 @@ class SceneLayout {
   static double clipLineFor(int row, double top) => (tableTop(row) - top) / charHeight(row) * 150;
 
   /// لمبات المكتب (بين كل كرسيين) ومستوى ضوها.
-  static List<double> lampXs(int row) => row == 0 ? const [93.8, 195.0, 296.2] : const [74.28, 195.0, 315.72];
+  static List<double> lampXs(int row) => row == 0 ? const [76.01, 313.99] : const [53.05, 336.95];
   static double lampY(int row) => row == 0 ? 413.9 : 582.0;
 
   /// اللمبات المعلقة.
