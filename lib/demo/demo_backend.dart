@@ -93,12 +93,19 @@ class DemoSimulator {
 
   Future<void> _sit(int seat) async {
     final n = _botCounter++;
-    final name = _names[(n + _rnd.nextInt(_names.length)) % _names.length];
+    final ni = (n + _rnd.nextInt(_names.length)) % _names.length;
+    final name = _names[ni];
+    // الأسماء بالقائمة: بنت، ولد، بنت، ولد...
+    final g = ni.isEven ? Gender.girl : Gender.boy;
+    final styles = Avatar.stylesFor(g);
+    final outfits = Avatar.outfitsFor(g);
     final avatar = Avatar(
+      gender: g,
       skin: _rnd.nextInt(Avatar.skinTones.length),
-      hair: _rnd.nextInt(Avatar.hairStyles.length),
+      hair: styles[_rnd.nextInt(styles.length)].index,
       hairColor: _rnd.nextInt(Avatar.hairColors.length),
-      outfit: _rnd.nextInt(Avatar.outfits.length),
+      outfit: outfits[_rnd.nextInt(outfits.length)],
+      beard: g == Gender.boy && _rnd.nextInt(3) > 0,
     );
     await _seats.doc('$seat').set({
       'uid': 'bot$n',
@@ -146,10 +153,10 @@ class DemoSimulator {
     final users = db.collection('users');
     final now = DateTime.now();
     const friends = [
-      ('f1', 'ريم', 1, 1, 1, 2, 410, true),
-      ('f2', 'عبدالله', 3, 6, 0, 4, 1260, true),
-      ('f3', 'لمى', 0, 5, 4, 5, 760, false),
-      ('f4', 'فهد', 2, 0, 0, 0, 95, false),
+      ('f1', 'ريم', Gender.girl, 1, 1, 1, 2, false, 410, true),
+      ('f2', 'عبدالله', Gender.boy, 3, 6, 0, 4, true, 1260, true),
+      ('f3', 'لمى', Gender.girl, 0, 5, 4, 5, false, 760, false),
+      ('f4', 'فهد', Gender.boy, 2, 0, 0, 0, true, 95, false),
     ];
     // غرفة خاصة تجريبية (يدعوك لها عبدالله)
     await db.collection('rooms').doc('demo-room').set({
@@ -159,10 +166,11 @@ class DemoSimulator {
       'ownerUid': 'f2',
       'capacity': SceneLayout.seatCount,
     });
-    for (final (uid, name, skin, hair, color, outfit, mins, live) in friends) {
+    for (final (uid, name, gender, skin, hair, color, outfit, beard, mins, live) in friends) {
       await users.doc(uid).set({
         'name': name,
-        'avatar': Avatar(skin: skin, hair: hair, hairColor: color, outfit: outfit).toMap(),
+        'avatar': Avatar(gender: gender, skin: skin, hair: hair, hairColor: color, outfit: outfit, beard: beard)
+            .toMap(),
         'totalFocusMin': mins,
         'friendCode': 'DEMO${uid.toUpperCase()}',
         if (live)
@@ -177,7 +185,7 @@ class DemoSimulator {
     }
     await users.doc('f5').set({
       'name': 'جود',
-      'avatar': const Avatar(skin: 4, hair: 2, hairColor: 2, outfit: 1).toMap(),
+      'avatar': const Avatar(gender: Gender.girl, skin: 4, hair: 2, hairColor: 2, outfit: 1).toMap(),
       'totalFocusMin': 530,
       'friendCode': 'RAWI42',
     });
@@ -191,7 +199,7 @@ class DemoSimulator {
     await db.collection('rooms').doc('demo-room').collection('seats').doc('2').set({
       'uid': 'f2',
       'name': 'عبدالله',
-      'avatar': const Avatar(skin: 3, hair: 6, hairColor: 0, outfit: 4).toMap(),
+      'avatar': const Avatar(skin: 3, hair: 6, hairColor: 0, outfit: 4, beard: true).toMap(),
       'sessionId': 'f2-session',
       'startedAt': Timestamp.now(),
       'endsAt': Timestamp.fromDate(now.add(const Duration(minutes: 38))),

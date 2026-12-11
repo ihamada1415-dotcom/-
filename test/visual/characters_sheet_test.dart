@@ -23,7 +23,7 @@ void main() {
           child: Wrap(spacing: 14, runSpacing: 14, children: [
             for (var i = 0; i < 16; i++)
               Character(
-                avatar: Avatar(skin: i % 6, hair: i % 8, hairColor: (i * 3) % 8, outfit: i % 8),
+                avatar: Avatar(gender: Gender.values[i % 2], beard: i % 4 == 0, skin: i % 6, hair: i % 8, hairColor: (i * 3) % 8, outfit: i % 8),
                 width: 90,
                 pose: i < 8 ? CharacterPose.standing : poses[i % poses.length],
                 mood: CharacterMood.values[i % 4],
@@ -51,7 +51,7 @@ void main() {
           child: Wrap(spacing: 6, runSpacing: 6, children: [
             for (var i = 0; i < 8; i++)
               Character(
-                avatar: Avatar(skin: (i * 5) % 6, hair: i, hairColor: (i * 3 + 1) % 8, outfit: (i * 3) % 8),
+                avatar: Avatar(gender: Gender.values[i % 2], beard: i % 4 == 0, skin: (i * 5) % 6, hair: i, hairColor: (i * 3 + 1) % 8, outfit: (i * 3) % 8),
                 width: 230,
                 pose: CharacterPose.sitting,
                 mood: CharacterMood.focused,

@@ -25,7 +25,7 @@
 |---|---|
 | ![](docs/screenshots/screen_ambience.png) | ![](docs/screenshots/screen_library_rain.png) |
 
-**الشكل:** شخصيات مرسومة بالكود (`CharacterPainter`): رمش، تقليب صفحات، تعابير، مشي، واحتفال. ومعها خيارات تخصيص: غترة وعقال، حجاب، كاب، ثوب، عباية وغيرها. المكتبة مرسومة بطبقات: نافذة ليلية، رفوف، لمبات معلّقة بإضاءة، غبار طاير، وجمر أو نجوم لما أحد يحرق أو ينجح. الواجهة زجاجية داكنة بخط IBM Plex Sans Arabic، ومعها اهتزاز خفيف عند اللمس، وزر استسلام بالضغط المطوّل عشان ما تحرق بالغلط.
+**الشكل:** شخصيتين واقعيتين ثلاثية الأبعاد، **ولد وبنت**، كل واحد بخياراته (شعر طويل أو قصير، دقن للولد، غترة وعقال، حجاب، كاب، ثوب، عباية وغيرها). ومعها رمش، تقليب صفحات، مشي، واحتفال. المكتبة مرسومة بطبقات: نافذة ليلية، رفوف، لمبات معلّقة بإضاءة، غبار طاير، وجمر أو نجوم لما أحد يحرق أو ينجح. الواجهة زجاجية داكنة بخط IBM Plex Sans Arabic، ومعها اهتزاز خفيف عند اللمس، وزر استسلام بالضغط المطوّل عشان ما تحرق بالغلط.
 
 ## التقنيات
 Flutter (Riverpod، go_router، CustomPainter) و Firebase (Auth مجهول، Firestore، Realtime Database للحضور، Cloud Functions).
@@ -121,21 +121,43 @@ bvenv/bin/python tools/blender/library_scene.py --out assets/library --scale 2 -
 python3 -m pip install numpy && python3 tools/audio/make_sounds.py   # يحتاج ffmpeg
 ```
 
-### الشخصيات الثلاثية الأبعاد
+### الشخصيات الثلاثية الأبعاد (ولد وبنت)
 
-`tools/blender/character.py` يبني الشخصية بالكود (جسم، وجه، 7 ستايلات شعر وأغطية راس،
-7 أنواع لبس، هيكل عظمي مع IK لليدين) ويرندر 21 إطار: يكتب، يقرأ، لابتوب، يسند
-خده، يقوم، يمشي، ويحتفل. كل إطار ينرسم **طبقات** (بشرة، عيون، شعر لكل ستايل، لبس
-لكل نوع...) رمادية، والتطبيق يلوّنها بلون البشرة والشعر واللبس، فأي تركيبة
-تطلع بدون ما نرسمها كلها. كل طبقة تنرسم ومعها holdout للي قدامها (اليدين،
-الكتب، الطاولة) فتركيبها صحيح. `pack_character.py` يقصها ويجمعها في أطالس
-WebP (~0.8 ميغا كلها) مع `characters.json`. لو الصور ما تحمّلت، الرسم الفيكتور
-القديم يشتغل بدالها.
+`tools/blender/human.py` يبني شخصيتين واقعيتين، **ولد وبنت**، من أجسام MakeHuman
+عن طريق إضافة [MPFB2](https://github.com/makehumancommunity/mpfb2) (أصولها CC0).
+الهيكل والوجه والعيون من MPFB. الشعر شعيرات حقيقية (Blender Curves) تتمشط
+بالكود لكل وضعية، وتحتها طبقة بلون الشعر تخف عند خط الشعر عشان ما يبين
+الجلد. الدقن تنقص بخط خد ورقبة مثل الحلاق، والحواجب طبيعية. اللبس مقصوص من
+الجسم نفسه، فيتحرك معه.
+
+- **الولد**: شعر قصير / طويل / كيرلي / كاب / غترة وعقال، ودقن اختيارية. واللبس: تيشيرت، هودي، سويتر، جاكيت، ثوب.
+- **البنت**: شعر طويل / قصير (bob) / كعكة / كيرلي / حجاب. واللبس: تيشيرت بأكمام طويلة، هودي، سويتر، جاكيت، عباية.
+
+كل جنس يترندر لحاله: 33 إطار (يكتب، يقرأ، لابتوب، يسند خده، يقوم، يحتفل،
+ويمشي **لجنب** و**لقدام** و**لورا**). كل إطار ينقسم **طبقات** رمادية (بشرة، عيون،
+جفون للرمش، شعر لكل ستايل، لبس لكل نوع...)، والتطبيق يلوّنها بلون البشرة والشعر
+واللبس. `pack_character.py` يقصها ويجمعها في أطالس WebP مع `characters.json`
+داخل `assets/characters/m/` (الولد) و`assets/characters/f/` (البنت).
 
 ```bash
-bvenv/bin/python tools/blender/character.py --render --out build/char --samples 24   # ~ساعة على CPU
-bvenv/bin/pip install pillow
-bvenv/bin/python tools/blender/pack_character.py --raw build/char/raw --out assets/characters
-# معاينة شخصية وحدة:
-bvenv/bin/python tools/blender/character.py --preview --pose writing --hair hijab --outfit abaya
+# مرة وحدة: MPFB2 كإضافة لـ bpy، وعيون MakeHuman
+git clone https://github.com/makehumancommunity/mpfb2 ../makehumancommunity/mpfb2
+mkdir -p ~/.config/blender/5.3/extensions/user_default
+ln -s "$PWD/../makehumancommunity/mpfb2/src/mpfb" ~/.config/blender/5.3/extensions/user_default/mpfb
+git clone --filter=blob:none --sparse https://github.com/makehumancommunity/makehuman ../makehumancommunity/makehuman
+git -C ../makehumancommunity/makehuman sparse-checkout set makehuman/data/eyes
+
+# الرندر (~35 دقيقة لكل جنس على CPU)
+for g in m f; do
+  bvenv/bin/python tools/blender/human.py -- --gender $g --render --out build/char$g --samples 48
+  bvenv/bin/python tools/blender/pack_character.py --raw build/char$g/raw --out assets/characters/$g
+done
+# معاينة وحدة (وجه قريب):
+bvenv/bin/python tools/blender/human.py -- --gender m --preview --pose stand --hair short --outfit tee --close
 ```
+
+### الممر والدخول والخروج
+
+كل صف طاولتين وبينهم **ممر بالنص**. اللي يدخل يجي من قدام (من تحت الشاشة)
+وظهره لنا، يمشي بالممر لين صفه، بعدين لجنب لين كرسيه. واللي يطلع (حرق أو
+نجح) يمشي لجنب للممر، بعدين لقدام ناحية الكاميرا ويكبر لين يطلع من تحت.

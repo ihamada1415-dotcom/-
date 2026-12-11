@@ -42,10 +42,14 @@ PX_PER_M = 131.0  # مقياس الصف الأمامي (يناسب حجم الش
 ROW_SCALE_BACK = 0.84
 TILT = math.radians(22)
 TABLE_H = 0.76
-TABLE_LEN = 2.92
 TABLE_DEPTH = 0.62
-SEAT_GAP = 0.455
+SEAT_GAP = 0.42
 SEATS = 6
+# ممر بالنص: كل صف طاولتين (٣ كراسي لكل وحدة)، والناس يدخلون ويطلعون من الممر
+AISLE = 0.44
+HALF_LEN = 3 * SEAT_GAP + 0.02
+TABLE_LEN = 2 * HALF_LEN + AISLE  # من طرف لطرف (مع الممر)
+HALF_C = AISLE / 2 + HALF_LEN / 2
 WALL_Y = 6.3
 
 random.seed(11)
@@ -920,25 +924,28 @@ for k in range(9):
 cyl("lad_rail", 0.012, 3.6, (0, WALL_Y - 0.33, 3.22), M["brass"], rot=(0, math.pi / 2, 0))
 
 # ─────────────── الطاولات والكراسي ───────────────
-seat_xs = [(i - (SEATS - 1) / 2) * SEAT_GAP for i in range(SEATS)]
+seat_xs = [-HALF_C + (i - 1) * SEAT_GAP for i in range(3)] + [HALF_C + (i - 1) * SEAT_GAP for i in range(3)]
+LAMP_XS = [(seat_xs[0] + seat_xs[1]) / 2, (seat_xs[4] + seat_xs[5]) / 2]
 
 
 def table(row):
     yf = ROW_Y[row]
     cname = f"table_{row}"
     yc = yf - TABLE_DEPTH / 2
-    box(f"top{row}", (TABLE_LEN, TABLE_DEPTH, 0.05), (0, yc, TABLE_H - 0.025), M["mahogany"], bevel=0.012, segs=3, cname=cname)
-    box(f"apron{row}", (TABLE_LEN - 0.14, TABLE_DEPTH - 0.12, 0.13), (0, yc, TABLE_H - 0.115), M["mahogany"], bevel=0.006, cname=cname)
+    for hx in (-HALF_C, HALF_C):
+        box(f"top{row}{hx > 0}", (HALF_LEN, TABLE_DEPTH, 0.05), (hx, yc, TABLE_H - 0.025), M["mahogany"], bevel=0.012, segs=3, cname=cname)
+        box(f"apron{row}{hx > 0}", (HALF_LEN - 0.14, TABLE_DEPTH - 0.12, 0.13), (hx, yc, TABLE_H - 0.115), M["mahogany"], bevel=0.006, cname=cname)
     # أدراج بمقابض نحاس
     for i, x in enumerate(seat_xs):
         box(f"drawer{row}{i}", (0.34, 0.012, 0.085), (x, yc - (TABLE_DEPTH - 0.12) / 2 - 0.006, TABLE_H - 0.115), M["mahogany_v"], bevel=0.004, cname=cname)
         cyl(f"pull{row}{i}", 0.009, 0.012, (x, yc - (TABLE_DEPTH - 0.12) / 2 - 0.016, TABLE_H - 0.115), M["brass"], rot=(math.pi / 2, 0, 0), cname=cname)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            turned_leg(f"leg{row}{sx}{sy}", sx * (TABLE_LEN / 2 - 0.1), yc + sy * (TABLE_DEPTH / 2 - 0.08), TABLE_H - 0.18, 0.04, M["mahogany_v"], cname)
+    for hx in (-HALF_C, HALF_C):
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                turned_leg(f"leg{row}{hx > 0}{sx}{sy}", hx + sx * (HALF_LEN / 2 - 0.1), yc + sy * (TABLE_DEPTH / 2 - 0.08), TABLE_H - 0.18, 0.04, M["mahogany_v"], cname)
     # سطح جلد أخضر لكل كرسي
     for i, x in enumerate(seat_xs):
-        box(f"pad{row}{i}", (0.36, 0.36, 0.004), (x, yf - 0.21, TABLE_H + 0.002), M["pad"], bevel=0.002, cname=cname)
+        box(f"pad{row}{i}", (0.34, 0.36, 0.004), (x, yf - 0.21, TABLE_H + 0.002), M["pad"], bevel=0.002, cname=cname)
 
 
 def chairs(row):
@@ -947,32 +954,31 @@ def chairs(row):
     for i, x in enumerate(seat_xs):
         y = yf + 0.28
         # المقعد
-        box(f"seat{row}{i}", (0.38, 0.4, 0.08), (x, y, 0.47), M["leather_seat"], bevel=0.03, segs=4, cname=cname)
-        box(f"seatframe{row}{i}", (0.4, 0.42, 0.06), (x, y, 0.41), M["mahogany"], bevel=0.01, cname=cname)
+        box(f"seat{row}{i}", (0.35, 0.4, 0.08), (x, y, 0.47), M["leather_seat"], bevel=0.03, segs=4, cname=cname)
+        box(f"seatframe{row}{i}", (0.37, 0.42, 0.06), (x, y, 0.41), M["mahogany"], bevel=0.01, cname=cname)
         # الظهر (مبطّن)
-        bk = box(f"back{row}{i}", (0.36, 0.07, 0.4), (x, y + 0.2, 0.76), M["leather"], bevel=0.03, segs=4, cname=cname)
+        bk = box(f"back{row}{i}", (0.33, 0.07, 0.4), (x, y + 0.2, 0.76), M["leather"], bevel=0.03, segs=4, cname=cname)
         sub = bk.modifiers.new("sub", "SUBSURF")
         sub.levels = 2
         sub.render_levels = 2
-        box(f"backframe{row}{i}", (0.4, 0.05, 0.46), (x, y + 0.235, 0.76), M["mahogany"], bevel=0.02, segs=3, cname=cname)
-        cyl(f"crest{row}{i}", 0.026, 0.4, (x, y + 0.23, 1.0), M["mahogany"], rot=(0, math.pi / 2, 0), cname=cname)
+        box(f"backframe{row}{i}", (0.37, 0.05, 0.46), (x, y + 0.235, 0.76), M["mahogany"], bevel=0.02, segs=3, cname=cname)
+        cyl(f"crest{row}{i}", 0.026, 0.37, (x, y + 0.23, 1.0), M["mahogany"], rot=(0, math.pi / 2, 0), cname=cname)
         for sx in (-1, 1):
-            sphere(f"knob{row}{i}{sx}", 0.028, (x + sx * 0.2, y + 0.23, 1.01), M["mahogany"], cname=cname)
+            sphere(f"knob{row}{i}{sx}", 0.026, (x + sx * 0.185, y + 0.23, 1.01), M["mahogany"], cname=cname)
         # مسامير نحاس
         for k in range(9):
             t = k / 8
-            sphere(f"nail{row}{i}{k}", 0.0055, (x - 0.16 + 0.32 * t, y + 0.162, 0.95), M["brass"], cname=cname)
+            sphere(f"nail{row}{i}{k}", 0.0055, (x - 0.145 + 0.29 * t, y + 0.162, 0.95), M["brass"], cname=cname)
         for sx in (-1, 1):
             for sy in (-1, 1):
-                cyl(f"cleg{row}{i}{sx}{sy}", 0.017, 0.38, (x + sx * 0.16, y + sy * 0.17, 0.19), M["mahogany"], r2=0.013, cname=cname)
+                cyl(f"cleg{row}{i}{sx}{sy}", 0.017, 0.38, (x + sx * 0.145, y + sy * 0.17, 0.19), M["mahogany"], r2=0.013, cname=cname)
 
 
 def props(row):
     yf = ROW_Y[row]
     cname = f"props_{row}"
     lamps = []
-    for k in (0, 2, 4):
-        x = (seat_xs[k] + seat_xs[k + 1]) / 2
+    for k, x in enumerate(LAMP_XS):
         y = yf - 0.12
         base = cyl(f"lbase{row}{k}", 0.06, 0.025, (x, y, TABLE_H + 0.0125), M["brass"], bevel=0.008, cname=cname)
         cyl(f"lstem{row}{k}", 0.01, 0.25, (x, y + 0.03, TABLE_H + 0.14), M["brass"], cname=cname)
@@ -1151,7 +1157,8 @@ for r in (0, 1):
         "tableNear": round(near[1], 2),
         "scale": round(s, 4),
         "seatX": [round(project((x, yf, TABLE_H))[0], 2) for x in seat_xs],
-        "lampX": [round(project(((seat_xs[k] + seat_xs[k + 1]) / 2, yf - 0.15, TABLE_H + 0.3))[0], 2) for k in (0, 2, 4)],
+        "lampX": [round(project((x, yf - 0.15, TABLE_H + 0.3))[0], 2) for x in LAMP_XS],
+        "aisle": [round(project((-AISLE / 2, yf, TABLE_H))[0], 2), round(project((AISLE / 2, yf, TABLE_H))[0], 2)],
         "lampY": round(project((0, yf - 0.15, TABLE_H + 0.24))[1], 2),
     })
 layout["wallLine"] = round(project((0, WALL_Y - 0.4, 0))[1], 2)

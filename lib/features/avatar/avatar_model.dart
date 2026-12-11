@@ -4,16 +4,25 @@ import 'dart:ui' show Color;
 /// تنحفظ في Firestore كأرقام صغيرة وتنرسم بنفس الشكل عند الكل.
 class Avatar {
   const Avatar({
+    this.gender = Gender.boy,
     this.skin = 1,
     this.hair = 0,
     this.hairColor = 0,
     this.outfit = 0,
+    this.beard = false,
   });
 
+  /// ولد أو بنت: كل واحد له شخصيته (مرسومة لحالها) وخياراته.
+  final Gender gender;
   final int skin;
   final int hair;
   final int hairColor;
   final int outfit;
+
+  /// دقن (للولد بس).
+  final bool beard;
+
+  bool get isBoy => gender == Gender.boy;
 
   static const skinTones = <Color>[
     Color(0xFFF6DCC8),
@@ -52,40 +61,118 @@ class Avatar {
     Outfit('هودي ذهبي', OutfitKind.hoodie, Color(0xFFC9A045), level: 5),
     Outfit('جاكيت عنابي', OutfitKind.jacket, Color(0xFF6E2633), level: 8),
     Outfit('سويتر زيتي', OutfitKind.sweater, Color(0xFF5E6B3A), level: 12),
+    Outfit('عباية كحلي', OutfitKind.abaya, Color(0xFF1E2A44), level: 3),
+    Outfit('ثوب رمادي', OutfitKind.thobe, Color(0xFF9A9A98)),
+    Outfit('عباية بنية', OutfitKind.abaya, Color(0xFF4A3A30)),
   ];
+
+  /// تسريحات كل جنس (بالترتيب اللي تطلع فيه بالمحرر).
+  static List<HairStyle> stylesFor(Gender g) => g == Gender.boy
+      ? const [HairStyle.short, HairStyle.long, HairStyle.curly, HairStyle.cap, HairStyle.ghutra]
+      : const [HairStyle.long, HairStyle.short, HairStyle.bun, HairStyle.curly, HairStyle.hijab];
+
+  /// أرقام اللبس المتاح لكل جنس (الثوب للولد، والعباية للبنت).
+  static List<int> outfitsFor(Gender g) => [
+        for (var i = 0; i < outfits.length; i++)
+          if (outfits[i].kind != (g == Gender.boy ? OutfitKind.abaya : OutfitKind.thobe)) i,
+      ];
 
   Color get skinColor => skinTones[skin % skinTones.length];
   Color get hairColorValue => hairColors[hairColor % hairColors.length];
-  HairStyle get hairStyle => hairStyles[hair % hairStyles.length];
-  Outfit get outfitValue => outfits[outfit % outfits.length];
+  /// التسريحة (لو المحفوظة مو من خيارات هالجنس، ناخذ أول وحدة).
+  HairStyle get hairStyle {
+    final s = hairStyles[hair % hairStyles.length];
+    final ok = stylesFor(gender);
+    return ok.contains(s) ? s : ok.first;
+  }
 
-  Avatar copyWith({int? skin, int? hair, int? hairColor, int? outfit}) => Avatar(
+  Outfit get outfitValue {
+    final o = outfits[outfit % outfits.length];
+    if (outfitsFor(gender).contains(outfit % outfits.length)) return o;
+    // ثوب ↔ عباية بنفس اللون تقريبًا
+    return isBoy ? const Outfit('ثوب', OutfitKind.thobe, Color(0xFFF7F5EF)) : const Outfit('عباية', OutfitKind.abaya, Color(0xFF26242B));
+  }
+
+  bool get hasBeard => isBoy && beard;
+
+  /// يغيّر الجنس ويختار تسريحة ولبس مناسبين لو اللي قبل ما يناسب.
+  Avatar withGender(Gender g) {
+    if (g == gender) return this;
+    final a = copyWith(gender: g);
+    final styles = stylesFor(g);
+    final hairOk = styles.contains(hairStyles[hair % hairStyles.length]);
+    final outfitOk = outfitsFor(g).contains(outfit % outfits.length);
+    return a.copyWith(
+      hair: hairOk ? hair : styles.first.index,
+      outfit: outfitOk ? outfit : outfitsFor(g).first,
+      beard: g == Gender.boy ? beard : false,
+    );
+  }
+
+  Avatar copyWith({Gender? gender, int? skin, int? hair, int? hairColor, int? outfit, bool? beard}) => Avatar(
+        gender: gender ?? this.gender,
         skin: skin ?? this.skin,
         hair: hair ?? this.hair,
         hairColor: hairColor ?? this.hairColor,
         outfit: outfit ?? this.outfit,
+        beard: beard ?? this.beard,
       );
 
-  Map<String, dynamic> toMap() =>
-      {'skin': skin, 'hair': hair, 'hairColor': hairColor, 'outfit': outfit};
+  Map<String, dynamic> toMap() => {
+        'gender': gender.index,
+        'skin': skin,
+        'hair': hair,
+        'hairColor': hairColor,
+        'outfit': outfit,
+        'beard': beard,
+      };
 
   factory Avatar.fromMap(Map<String, dynamic>? m) {
     if (m == null) return const Avatar();
     int v(String k) => (m[k] as num?)?.toInt() ?? 0;
+    final hair = v('hair');
+    final g = m['gender'];
+    final Gender gender;
+    if (g is num) {
+      gender = Gender.values[g.toInt().clamp(0, Gender.values.length - 1)];
+    } else {
+      // شخصيات قبل خيار الجنس: الحجاب والكعكة والعباية = بنت
+      final style = hairStyles[hair % hairStyles.length];
+      final kind = outfits[v('outfit') % outfits.length].kind;
+      gender = style == HairStyle.hijab || style == HairStyle.bun || style == HairStyle.long || kind == OutfitKind.abaya
+          ? Gender.girl
+          : Gender.boy;
+    }
     return Avatar(
-        skin: v('skin'), hair: v('hair'), hairColor: v('hairColor'), outfit: v('outfit'));
+      gender: gender,
+      skin: v('skin'),
+      hair: hair,
+      hairColor: v('hairColor'),
+      outfit: v('outfit'),
+      beard: m['beard'] == true || (g == null && hairStyles[hair % hairStyles.length] == HairStyle.ghutra),
+    );
   }
 
   @override
   bool operator ==(Object other) =>
       other is Avatar &&
+      other.gender == gender &&
       other.skin == skin &&
       other.hair == hair &&
       other.hairColor == hairColor &&
-      other.outfit == outfit;
+      other.outfit == outfit &&
+      other.beard == beard;
 
   @override
-  int get hashCode => Object.hash(skin, hair, hairColor, outfit);
+  int get hashCode => Object.hash(gender, skin, hair, hairColor, outfit, beard);
+}
+
+enum Gender {
+  boy('ولد'),
+  girl('بنت');
+
+  const Gender(this.label);
+  final String label;
 }
 
 enum HairStyle {

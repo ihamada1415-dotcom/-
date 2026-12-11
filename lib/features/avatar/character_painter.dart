@@ -10,6 +10,9 @@ enum CharacterPose { sitting, standing, walking, cheering }
 
 enum CharacterMood { calm, focused, happy, sad }
 
+/// اتجاه المشي: لجنب، جاي ناحية الكاميرا (يطلع من قدام)، أو رايح عنها (يدخل).
+enum WalkDir { side, toward, away }
+
 /// وش تسوي الشخصية وهي جالسة.
 enum _Activity { writing, chinRest, heldBook, laptop }
 
@@ -33,7 +36,10 @@ class CharacterPainter extends CustomPainter {
     this.facingLeft = false,
     this.forceVector = false,
     this.portrait = false,
+    this.walkDir = WalkDir.side,
   }) : super(repaint: CharacterAtlas.instance);
+
+  final WalkDir walkDir;
 
   /// صورة شخصية (الراس والكتوف) تملى العرض. بس مع صور الـ 3D.
   final bool portrait;
@@ -111,11 +117,8 @@ class CharacterPainter extends CustomPainter {
   double get _sitAmount => sit ?? (_seated ? 1.0 : 0.0);
   _Activity get _activity => _Activity.values[seed % _Activity.values.length];
   bool get _laptop => _seated && _activity == _Activity.laptop;
-  bool get _softFeatures =>
-      _style == HairStyle.long || _style == HairStyle.bun || _style == HairStyle.hijab || _style == HairStyle.curly;
-  bool get _beard =>
-      _style == HairStyle.ghutra ||
-      ((_style == HairStyle.short || _style == HairStyle.cap) && (avatar.skin + avatar.hairColor) % 3 == 0);
+  bool get _softFeatures => !avatar.isBoy;
+  bool get _beard => avatar.hasBeard;
 
   double get _offset => seed * 1.37;
   bool get _blinking => (time + _offset + 2.0) % 4.6 < 0.13;
@@ -161,7 +164,12 @@ class CharacterPainter extends CustomPainter {
       case CharacterPose.standing:
         return _sitAmount > 0.3 ? 'rise' : 'stand';
       case CharacterPose.walking:
-        return 'walk${(time * 9 / (2 * math.pi) * 6).floor() % 6}';
+        final k = (time * 9 / (2 * math.pi) * 6).floor() % 6;
+        return switch (walkDir) {
+          WalkDir.side => 'walkS$k',
+          WalkDir.toward => 'walkF$k',
+          WalkDir.away => 'walkB$k',
+        };
       case CharacterPose.cheering:
         return 'cheer${(time * 3.2).floor() % 2}';
     }
@@ -197,10 +205,9 @@ class CharacterPainter extends CustomPainter {
       canvas,
       avatar,
       frame: frame,
-      beard: _beard,
-      blink: _blinking,
+      blink: _blinking && walkDir != WalkDir.away,
       coverColor: _style == HairStyle.ghutra ? null : _coverColor,
-      flip: facingLeft && pose == CharacterPose.walking,
+      flip: facingLeft && pose == CharacterPose.walking && walkDir == WalkDir.side,
     );
     canvas.restore();
   }
@@ -1734,7 +1741,8 @@ class CharacterPainter extends CustomPainter {
       old.sit != sit ||
       old.fullBody != fullBody ||
       old.portrait != portrait ||
-      old.facingLeft != facingLeft;
+      old.facingLeft != facingLeft ||
+      old.walkDir != walkDir;
 }
 
 /// ويدجت تعرض الشخصية، ولو [animate] تتحرك (رمش، تنفس، مشي...).

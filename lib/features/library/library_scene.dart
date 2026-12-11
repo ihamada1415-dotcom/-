@@ -44,8 +44,9 @@ class _Particle {
   final int kind; // 0 = جمرة، 1 = نجمة
 }
 
-/// المكتبة: صفين طاولات بمنظور، الشخصيات تدخل من اليمين وتمشي ورا الطاولة
-/// لين كرسيها وتجلس تقرأ. اللي يحرق الروم يقوم وتطلع منه جمرات 🔥 ويمشي برا.
+/// المكتبة: صفين طاولات بمنظور وممر بالنص. الشخصية تدخل من قدام (من تحت
+/// الشاشة) وتمشي بالممر لين صفها، بعدين لجنب لين كرسيها وتجلس تقرأ.
+/// اللي يحرق الروم يقوم وتطلع منه جمرات 🔥 ويطلع بنفس الطريق: للممر ثم لقدام.
 class LibraryScene extends StatefulWidget {
   const LibraryScene({
     super.key,
@@ -176,7 +177,10 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
     }
   }
 
-  double _walkTime(int seatIndex) => (SceneLayout.entryX - SceneLayout.seatX(seatIndex)) / _walkSpeed;
+  /// المشي: جزء لجنب (بين الكرسي والممر) وجزء بالممر (بين الصف وتحت الشاشة).
+  double _sideTime(int seatIndex) => (SceneLayout.seatX(seatIndex) - SceneLayout.aisleX).abs() / _walkSpeed;
+  double _aisleTime(int row) => (SceneLayout.exitFeetY - SceneLayout.rowFeetY(row)) / (_walkSpeed * 1.15);
+  double _walkTime(int seatIndex) => _sideTime(seatIndex) + _aisleTime(SceneLayout.rowOf(seatIndex));
 
   void _advance() {
     for (final o in _occupants.values) {
@@ -206,63 +210,59 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
     _particles.removeWhere((p) => _now - p.born > p.life);
   }
 
-  ({double x, double top, CharacterPose pose, CharacterMood mood, double alpha, double sit}) _render(_Occupant o) {
+  _Pos _render(_Occupant o) {
     final i = o.seat.index;
     final row = o.row;
     final seatX = SceneLayout.seatX(i);
     final sitTop = SceneLayout.sitTop(i);
     final standTop = sitTop - SceneLayout.standLift(row);
     final t = _now - o.phaseStart;
-    final walkT = _walkTime(i);
+    final sideT = _sideTime(i);
+    final aisleT = _aisleTime(row);
+    const ax = SceneLayout.aisleX;
+
+    /// بالممر: [u] من 0 (عند الصف) لـ 1 (برا الشاشة تحت).
+    _Pos aisle(double u, WalkDir dir, CharacterMood mood, double alpha) {
+      final feet = SceneLayout.rowFeetY(row) + (SceneLayout.exitFeetY - SceneLayout.rowFeetY(row)) * u;
+      final s = SceneLayout.scaleAtFeet(feet);
+      final w = 92 * s;
+      return _Pos(ax, feet - SceneLayout.feetFromTop(w * 1.5), CharacterPose.walking, mood, alpha, 0,
+          width: w, dir: dir, inAisle: true);
+    }
 
     switch (o.phase) {
       case _Phase.entering:
-        final p = Curves.easeOutCubic.transform((t / walkT).clamp(0.0, 1.0));
-        return (
-          x: SceneLayout.entryX + (seatX - SceneLayout.entryX) * p,
-          top: standTop,
-          pose: CharacterPose.walking,
-          mood: CharacterMood.happy,
-          alpha: 1,
-          sit: 0,
-        );
+        if (t < aisleT) {
+          // جاي من تحت، ظهره لنا
+          final u = 1 - Curves.easeOutSine.transform(t / aisleT);
+          return aisle(u, WalkDir.away, CharacterMood.happy, (t / 0.35).clamp(0.0, 1.0));
+        }
+        final p = Curves.easeOutCubic.transform(((t - aisleT) / sideT.clamp(0.01, 99)).clamp(0.0, 1.0));
+        return _Pos(ax + (seatX - ax) * p, standTop, CharacterPose.walking, CharacterMood.happy, 1, 0,
+            facingLeft: seatX < ax);
       case _Phase.sittingDown:
         final p = Curves.easeInOutCubic.transform((t / _sitDur).clamp(0.0, 1.0));
-        return (
-          x: seatX,
-          top: standTop + (sitTop - standTop) * p,
-          pose: p >= 1 ? CharacterPose.sitting : CharacterPose.standing,
-          mood: CharacterMood.calm,
-          alpha: 1,
-          sit: p,
-        );
+        return _Pos(seatX, standTop + (sitTop - standTop) * p, p >= 1 ? CharacterPose.sitting : CharacterPose.standing,
+            CharacterMood.calm, 1, p);
       case _Phase.sitting:
-        return (x: seatX, top: sitTop, pose: CharacterPose.sitting, mood: CharacterMood.focused, alpha: 1, sit: 1);
+        return _Pos(seatX, sitTop, CharacterPose.sitting, CharacterMood.focused, 1, 1);
       case _Phase.standingUp:
         final p = Curves.easeOutBack.transform((t / _standDur).clamp(0.0, 1.0));
-        return (
-          x: seatX,
-          top: sitTop + (standTop - sitTop) * p,
-          pose: CharacterPose.standing,
-          mood: CharacterMood.sad,
-          alpha: 1,
-          sit: (1 - p).clamp(0.0, 1.0),
-        );
+        return _Pos(seatX, sitTop + (standTop - sitTop) * p, CharacterPose.standing, CharacterMood.sad, 1,
+            (1 - p).clamp(0.0, 1.0));
       case _Phase.cheering:
         final hop = (math.sin(t * math.pi * 3.2)).abs() * 10 * SceneLayout.scaleOf(row);
-        return (x: seatX, top: standTop - hop, pose: CharacterPose.cheering, mood: CharacterMood.happy, alpha: 1, sit: 0);
+        return _Pos(seatX, standTop - hop, CharacterPose.cheering, CharacterMood.happy, 1, 0);
       case _Phase.walkingOut:
       case _Phase.gone:
-        final raw = (t / walkT).clamp(0.0, 1.0);
-        final p = Curves.easeInCubic.transform(raw);
-        return (
-          x: seatX + (SceneLayout.entryX - seatX) * p,
-          top: standTop,
-          pose: CharacterPose.walking,
-          mood: o.burned ? CharacterMood.sad : CharacterMood.happy,
-          alpha: raw > 0.8 ? (1 - raw) / 0.2 : 1,
-          sit: 0,
-        );
+        final mood = o.burned ? CharacterMood.sad : CharacterMood.happy;
+        if (t < sideT) {
+          final p = Curves.easeInSine.transform(t / sideT);
+          return _Pos(seatX + (ax - seatX) * p, standTop, CharacterPose.walking, mood, 1, 0, facingLeft: ax < seatX);
+        }
+        // بالممر لقدام، وجهه لنا، ويختفي تحت الشاشة
+        final u = ((t - sideT) / aisleT).clamp(0.0, 1.0);
+        return aisle(Curves.easeInSine.transform(u), WalkDir.toward, mood, u > 0.85 ? (1 - u) / 0.15 : 1);
     }
   }
 
@@ -274,6 +274,20 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
       children.add(Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: RainPainter(_now)))));
     }
     final tags = <Widget>[];
+    final aisleWalkers = <(_Occupant, _Pos)>[];
+
+    Widget character(_Occupant o, _Pos r, double w) => CustomPaint(
+          painter: CharacterPainter(
+            avatar: o.seat.avatar,
+            pose: r.pose,
+            mood: r.mood,
+            time: _now,
+            seed: o.seat.index + o.seat.uid.hashCode % 7,
+            sit: r.sit,
+            facingLeft: r.facingLeft,
+            walkDir: r.dir,
+          ),
+        );
 
     for (var row = 0; row < SceneLayout.rows; row++) {
       children
@@ -288,35 +302,43 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
         });
       for (final o in inRow) {
         final r = _render(o);
+        if (r.inAisle) {
+          aisleWalkers.add((o, r));
+          continue;
+        }
         final w = SceneLayout.charWidth(row);
         final h = SceneLayout.charHeight(row);
-        children.add(Positioned(
+        final placed = Positioned(
           left: r.x - w / 2,
           top: r.top,
           width: w,
           height: h,
-          child: Opacity(
-            opacity: r.alpha.clamp(0.0, 1.0),
-            child: CustomPaint(
-              painter: CharacterPainter(
-                avatar: o.seat.avatar,
-                pose: r.pose,
-                mood: r.mood,
-                time: _now,
-                seed: o.seat.index + o.seat.uid.hashCode % 7,
-                sit: r.sit,
-                facingLeft: o.phase == _Phase.entering,
-                clipBottom: r.pose == CharacterPose.sitting ? null : SceneLayout.clipLineFor(row, r.top),
-              ),
-            ),
-          ),
-        ));
+          child: Opacity(opacity: r.alpha.clamp(0.0, 1.0), child: character(o, r, w)),
+        );
+        // الواقف والماشي ورا الطاولة: الطاولة تغطي رجوله (إلا عند الممر)
+        children.add(r.pose == CharacterPose.sitting
+            ? placed
+            : Positioned.fill(child: ClipPath(clipper: _TableClip(row), child: Stack(children: [placed]))));
         // الاسم فوق الراس: الجالس راسه أنزل
         tags.add(_tagFor(o, r.x, r.top + h * (CharacterPainter.seatedDrop * r.sit) / 150, r.alpha));
       }
       children
         ..add(LibraryArt.layer(LibraryArt.props(row)))
         ..add(Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: LampGlowPainter(row, glow: glow)))));
+    }
+    // اللي بالممر: قدام كل الطاولات، والأقرب للكاميرا فوق
+    aisleWalkers.sort((a, b) => (a.$2.top + a.$2.width! * 1.5).compareTo(b.$2.top + b.$2.width! * 1.5));
+    for (final (o, r) in aisleWalkers) {
+      final w = r.width!;
+      final h = w * 1.5;
+      children.add(Positioned(
+        left: r.x - w / 2,
+        top: r.top,
+        width: w,
+        height: h,
+        child: Opacity(opacity: r.alpha.clamp(0.0, 1.0), child: character(o, r, w)),
+      ));
+      tags.add(_tagFor(o, r.x, r.top, r.alpha, scale: w / 92));
     }
 
     return SizedBox(
@@ -336,9 +358,9 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
     );
   }
 
-  Widget _tagFor(_Occupant o, double x, double top, double alpha) {
+  Widget _tagFor(_Occupant o, double x, double top, double alpha, {double? scale}) {
     final isMe = o.seat.uid == widget.myUid;
-    final s = SceneLayout.scaleOf(o.row);
+    final s = scale ?? SceneLayout.scaleOf(o.row);
     final exiting = o.phase == _Phase.standingUp || o.phase == _Phase.cheering || o.phase == _Phase.walkingOut;
     final String text;
     final Color bg;
@@ -385,6 +407,42 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
       ),
     );
   }
+}
+
+/// مكان الشخصية بلحظة معيّنة.
+class _Pos {
+  const _Pos(this.x, this.top, this.pose, this.mood, this.alpha, this.sit,
+      {this.width, this.dir = WalkDir.side, this.facingLeft = false, this.inAisle = false});
+  final double x;
+  final double top;
+  final CharacterPose pose;
+  final CharacterMood mood;
+  final double alpha;
+  final double sit;
+
+  /// بالممر الحجم يتغير مع القرب (null = حجم الصف).
+  final double? width;
+  final WalkDir dir;
+  final bool facingLeft;
+  final bool inAisle;
+}
+
+/// يخفي اللي ورا الطاولات (تحت طرفها البعيد) إلا فتحة الممر.
+class _TableClip extends CustomClipper<Path> {
+  const _TableClip(this.row);
+  final int row;
+
+  @override
+  Path getClip(Size size) {
+    final top = SceneLayout.tableTop(row);
+    final a = SceneLayout.aisleEdges(row);
+    return Path()
+      ..addRect(Rect.fromLTRB(-200, -200, size.width + 200, top))
+      ..addRect(Rect.fromLTRB(a[0], top - 1, a[1], size.height + 200));
+  }
+
+  @override
+  bool shouldReclip(_TableClip old) => old.row != row;
 }
 
 class _ParticlesPainter extends CustomPainter {
@@ -438,6 +496,8 @@ List<Seat> demoSeats() => List.generate(
         uid: 'u$i',
         name: ['سارة', 'محمد', 'ريم', 'عبدالله', 'نورة', 'فهد', 'لمى'][i],
         avatar: Avatar(
+          gender: i.isOdd ? Gender.boy : Gender.girl,
+          beard: i == 1 || i == 3,
           skin: [1, 3, 0, 2, 4, 2, 1][i],
           hair: [5, 6, 1, 4, 3, 7, 2][i],
           hairColor: [3, 0, 2, 5, 1, 0, 6][i],

@@ -19,11 +19,14 @@ ap.add_argument("--out", default="")
 ap.add_argument("--compose", default="")
 ap.add_argument("--hair", default="short")
 ap.add_argument("--outfit", default="tee")
+ap.add_argument("--beard", action="store_true")
+ap.add_argument("--blink", action="store_true")
+ap.add_argument("--manifest", default="manifest.json")
 ap.add_argument("--quality", type=int, default=86)
 ap.add_argument("--max-width", type=int, default=2048)
 args = ap.parse_args()
 
-man = json.load(open(os.path.join(args.raw, "manifest.json")))
+man = json.load(open(os.path.join(args.raw, args.manifest)))
 
 # ترتيب الرسم (نفس ترتيب التطبيق)
 ORDER = ["shadow", "hairB", "skin", "legs", "eyes", "lids", "brows", "beard", "props", "outfit", "outfitFixed",
@@ -87,14 +90,14 @@ if args.compose:
     tints = {"skin": "d7a27b", "lids": "d7a27b", "brows": "3b2619", "beard": "3b2619", "hairF": "3b2619",
              "hairB": "3b2619", "outfit": "4a6fa8", "cover": {"cap": "8a2f2f", "hijab": "34507c"}.get(args.hair)}
     for key in ORDER:
-        if key == "lids":
+        if key == "lids" and not args.blink:
             continue
         name = key
         if key in ("hairB", "hairF", "cover", "coverFixed"):
             name = f"{key}_{args.hair}"
         if key in ("outfit", "outfitFixed"):
             name = f"{key}_{args.outfit}"
-        if key == "beard" and args.hair != "ghutra":
+        if key == "beard" and not args.beard:
             continue
         p = os.path.join(d, name + ".png")
         if not os.path.exists(p):

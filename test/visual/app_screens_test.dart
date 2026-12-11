@@ -24,7 +24,7 @@ void main() {
     final auth = DemoAuthService(db);
     if (withProfile) {
       await auth.saveProfile(DemoAuthService.myUid,
-          name: 'محمد', avatar: const Avatar(skin: 2, hair: 6, hairColor: 0, outfit: 4));
+          name: 'محمد', avatar: const Avatar(skin: 2, hair: 6, hairColor: 0, outfit: 4, beard: true));
     }
     final container = ProviderContainer(overrides: [
       isDemoProvider.overrideWithValue(true),

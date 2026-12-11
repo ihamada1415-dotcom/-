@@ -16,8 +16,29 @@ class SceneLayout {
   static const seatsPerRow = 6;
   static const seatCount = rows * seatsPerRow;
 
-  /// نقطة الدخول والخروج (يمين المشهد، برا الشاشة).
-  static const entryX = width + 50;
+  /// الممر اللي بالنص: الناس يدخلون ويطلعون منه (من قدام، مو من جنب الكراسي).
+  static const aisleX = width / 2;
+
+  /// وين تكون الرجلين لما يطلع برا الشاشة من تحت.
+  static const exitFeetY = height + 40;
+
+  /// الرجلين من أعلى الشخصية (الصور فيها نزلة الوقفة + الجسم لين ~190 من 150).
+  static double feetFromTop(double charH) => charH * (150 * 0.13 + 190) / 150;
+
+  /// وين رجلين الواقف عند كرسيه.
+  static double rowFeetY(int row) {
+    final top = tableTop(row) - charHeight(row) * (104 / 150) - standLift(row);
+    return top + feetFromTop(charHeight(row));
+  }
+
+  /// الحجم حسب العمق (كل ما قرّب للكاميرا كبر).
+  static double scaleAtFeet(double feetY) {
+    final y0 = rowFeetY(0), y1 = rowFeetY(1);
+    return scaleOf(0) + (scaleOf(1) - scaleOf(0)) * (feetY - y0) / (y1 - y0);
+  }
+
+  /// يمين ويسار الممر عند كل صف.
+  static List<double> aisleEdges(int row) => _aisle[row];
 
   static int rowOf(int seatIndex) => (seatIndex ~/ seatsPerRow) % rows;
 
@@ -30,6 +51,11 @@ class SceneLayout {
   static double tableTop(int row) => row == 0 ? 434.0 : 604.0;
   static double tableLeft(int row) => row == 0 ? 34.34 : 3.74;
   static double tableRight(int row) => width - tableLeft(row);
+
+  static const _aisle = [
+    [178.0, 212.0],
+    [174.0, 216.0],
+  ];
 
   static const _seatXs = [
     [69.83, 119.9, 169.97, 220.03, 270.1, 320.17],

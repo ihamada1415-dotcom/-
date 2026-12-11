@@ -116,11 +116,16 @@ class AvatarEditor extends StatefulWidget {
 
   static Avatar random([math.Random? r]) {
     final rnd = r ?? math.Random();
+    final g = Gender.values[rnd.nextInt(Gender.values.length)];
+    final styles = Avatar.stylesFor(g);
+    final outfits = Avatar.outfitsFor(g).where((i) => Avatar.outfits[i].level <= 1).toList();
     return Avatar(
+      gender: g,
       skin: rnd.nextInt(Avatar.skinTones.length),
-      hair: rnd.nextInt(Avatar.hairStyles.length),
+      hair: styles[rnd.nextInt(styles.length)].index,
       hairColor: rnd.nextInt(Avatar.hairColors.length),
-      outfit: rnd.nextInt(Avatar.outfits.where((o) => o.level <= 1).length),
+      outfit: outfits[rnd.nextInt(outfits.length)],
+      beard: g == Gender.boy && rnd.nextBool(),
     );
   }
 
@@ -149,6 +154,12 @@ class _AvatarEditorState extends State<AvatarEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _Segmented(
+          labels: [for (final g in Gender.values) g == Gender.boy ? '👦 ${g.label}' : '👧 ${g.label}'],
+          index: a.gender.index,
+          onChanged: (i) => _set(a.withGender(Gender.values[i])),
+        ),
+        const SizedBox(height: 12),
         _Segmented(
           labels: [for (final t in _Tab.values) _labels[t]!],
           index: _tab.index,
@@ -197,29 +208,51 @@ class _AvatarEditorState extends State<AvatarEditor> {
           ),
         ]);
       case _Tab.hair:
-        return _OptionGrid(
-          count: Avatar.hairStyles.length,
-          selected: a.hair,
-          label: (i) => Avatar.hairStyles[i].label,
-          preview: (i) => _HeadPreview(avatar: a.copyWith(hair: i)),
-          onTap: (i) => _set(a.copyWith(hair: i)),
-        );
+        final styles = Avatar.stylesFor(a.gender);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _OptionGrid(
+            count: styles.length,
+            selected: styles.indexOf(a.hairStyle),
+            label: (i) => styles[i].label,
+            preview: (i) => _HeadPreview(avatar: a.copyWith(hair: styles[i].index)),
+            onTap: (i) => _set(a.copyWith(hair: styles[i].index)),
+          ),
+          if (a.isBoy)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.outline),
+                ),
+                child: SwitchListTile(
+                  value: a.beard,
+                  onChanged: (v) => _set(a.copyWith(beard: v)),
+                  title: const Text('دقن'),
+                  secondary: const Text('🧔', style: TextStyle(fontSize: 22)),
+                ),
+              ),
+            ),
+        ]);
       case _Tab.outfit:
+        final ids = Avatar.outfitsFor(a.gender);
         return _OptionGrid(
-          count: Avatar.outfits.length,
-          selected: a.outfit,
-          label: (i) => Avatar.outfits[i].label,
-          preview: (i) => _BodyPreview(avatar: a.copyWith(outfit: i)),
-          lockedAt: (i) => Avatar.outfits[i].level > widget.level ? Avatar.outfits[i].level : null,
+          count: ids.length,
+          selected: ids.indexOf(a.outfit % Avatar.outfits.length).clamp(0, ids.length - 1),
+          label: (i) => Avatar.outfits[ids[i]].label,
+          preview: (i) => _BodyPreview(avatar: a.copyWith(outfit: ids[i])),
+          lockedAt: (i) => Avatar.outfits[ids[i]].level > widget.level ? Avatar.outfits[ids[i]].level : null,
           onTap: (i) {
-            if (Avatar.outfits[i].level > widget.level) {
+            final o = Avatar.outfits[ids[i]];
+            if (o.level > widget.level) {
               HapticFeedback.heavyImpact();
               ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                SnackBar(content: Text('ينفتح في المستوى ${Avatar.outfits[i].level} — كمّل تركيز 💪')),
+                SnackBar(content: Text('ينفتح في المستوى ${o.level} — كمّل تركيز 💪')),
               );
               return;
             }
-            _set(a.copyWith(outfit: i));
+            _set(a.copyWith(outfit: ids[i]));
           },
         );
     }
