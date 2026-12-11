@@ -79,7 +79,7 @@ class RoomRepository {
       'capacity': Room.defaultCapacity,
       'createdAt': FieldValue.serverTimestamp(),
     });
-    return Room(id: ref.id, name: name, isPublic: false, code: code);
+    return Room(id: ref.id, name: name, isPublic: false, code: code, ownerUid: ownerUid);
   }
 
   Future<Room> findByCode(String code) async {

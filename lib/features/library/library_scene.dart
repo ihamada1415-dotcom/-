@@ -291,6 +291,7 @@ class _LibrarySceneState extends State<LibraryScene> with SingleTickerProviderSt
                 time: _now,
                 seed: o.seat.index + o.seat.uid.hashCode % 7,
                 sit: r.sit,
+                facingLeft: o.phase == _Phase.entering,
                 clipBottom: r.pose == CharacterPose.sitting ? null : SceneLayout.clipLineFor(row, r.top),
               ),
             ),

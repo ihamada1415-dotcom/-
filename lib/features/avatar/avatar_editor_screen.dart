@@ -6,6 +6,7 @@ import '../../providers.dart';
 import '../../theme.dart';
 import '../../ui/components.dart';
 import '../library/library_scene.dart';
+import '../progress/progress.dart';
 import 'avatar_editor.dart';
 import 'avatar_model.dart';
 
@@ -349,7 +350,11 @@ class _AvatarEditorScreenState extends ConsumerState<AvatarEditorScreen> {
                   onChanged: (_) => setState(() {}),
                 ),
                 const SizedBox(height: 18),
-                AvatarEditor(avatar: _avatar, onChanged: (a) => setState(() => _avatar = a)),
+                AvatarEditor(
+                  avatar: _avatar,
+                  level: Level.fromMinutes(ref.watch(profileProvider).value?.totalFocusMin ?? 0).number,
+                  onChanged: (a) => setState(() => _avatar = a),
+                ),
               ],
             ),
           ),

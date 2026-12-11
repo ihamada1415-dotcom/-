@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../providers.dart';
+import '../progress/progress.dart';
+import '../social/social_repository.dart';
+import '../progress/progress_widgets.dart';
 import '../../theme.dart';
 import '../../ui/components.dart';
 import '../library/library_scene.dart';
@@ -53,6 +56,8 @@ class HomeScreen extends ConsumerWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(_greeting(DateTime.now()), style: t.bodyMedium),
                       Text(profile.name, style: t.headlineSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 4),
+                      SizedBox(width: 150, child: LevelBar(level: ref.watch(levelProvider), compact: true)),
                     ]),
                   ),
                   InfoPill(icon: '🪙', text: '${profile.coins}'),
@@ -78,7 +83,14 @@ class HomeScreen extends ConsumerWidget {
                 delay: const Duration(milliseconds: 60),
                 child: _TodayStrip(summary: summary),
               ),
+              for (final inv in ref.watch(invitesProvider).value ?? const <RoomInvite>[])
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: FadeSlideIn(child: _InviteBanner(invite: inv)),
+                ),
               const SizedBox(height: 18),
+              const FadeSlideIn(delay: Duration(milliseconds: 100), child: _FriendsCard()),
+              const SizedBox(height: 16),
               const FadeSlideIn(delay: Duration(milliseconds: 120), child: _PublicLibraryCard()),
               const SizedBox(height: 16),
               const FadeSlideIn(delay: Duration(milliseconds: 180), child: _PrivateRoomsCard()),
@@ -322,6 +334,29 @@ class _PrivateRoomsCard extends ConsumerWidget {
             ]),
           ),
         ]),
+        for (final r in (ref.watch(myRoomsProvider).value ?? const <RecentRoom>[]).take(3))
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Pressable(
+              onTap: () => context.push('/library/${r.id}'),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.04),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.outline),
+                ),
+                child: Row(children: [
+                  const Icon(Icons.meeting_room_outlined, size: 19, color: AppColors.textSecondary),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(r.name, style: t.bodyLarge, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                  if (r.code != null) Text(r.code!, style: t.bodySmall?.copyWith(letterSpacing: 2)),
+                  const SizedBox(width: 6),
+                  const Icon(Icons.chevron_left_rounded, color: AppColors.textTertiary, size: 20),
+                ]),
+              ),
+            ),
+          ),
         const SizedBox(height: 16),
         Row(children: [
           Expanded(child: GhostButton(label: 'إنشاء غرفة', icon: Icons.add_rounded, onPressed: () => _create(context, ref))),
@@ -332,34 +367,6 @@ class _PrivateRoomsCard extends ConsumerWidget {
     );
   }
 }
-
-/// ورقة سفلية زجاجية.
-Future<T?> showGlassSheet<T>(BuildContext context, Widget child) => showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.55),
-      builder: (ctx) => Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-            child: GlassCard(
-              padding: const EdgeInsets.fromLTRB(22, 12, 22, 22),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4)),
-                ),
-                child,
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
 
 class _CreateRoomSheet extends StatefulWidget {
   const _CreateRoomSheet();
@@ -508,5 +515,107 @@ class _JoinRoomSheetState extends ConsumerState<_JoinRoomSheet> {
       ),
       PrimaryButton(label: 'دخول', loading: _loading, onPressed: code.length == 6 ? _submit : null),
     ]);
+  }
+}
+
+
+/// صديق دعاك لغرفة.
+class _InviteBanner extends ConsumerWidget {
+  const _InviteBanner({required this.invite});
+  final RoomInvite invite;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    return GlassCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+      tint: const Color(0xFF3A2A16),
+      child: Row(children: [
+        const Text('✉️', style: TextStyle(fontSize: 24)),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${invite.fromName} يدعوك', style: t.titleMedium),
+            Text('لغرفة «${invite.roomName}»', style: t.bodySmall),
+          ]),
+        ),
+        TextButton(
+          onPressed: () => context.push('/library/${invite.roomId}'),
+          child: const Text('انضم'),
+        ),
+        IconButton(
+          tooltip: 'تجاهل',
+          icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.textTertiary),
+          onPressed: () {
+            final uid = ref.read(uidProvider);
+            if (uid != null) ref.read(socialRepositoryProvider).dismissInvite(uid, invite.roomId);
+          },
+        ),
+      ]),
+    );
+  }
+}
+
+/// الأصدقاء: صورهم، واللي يركّز الحين عليه نقطة خضرا.
+class _FriendsCard extends ConsumerWidget {
+  const _FriendsCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = Theme.of(context).textTheme;
+    final friends = ref.watch(friendsProvider).value ?? const <UserProfile>[];
+    final now = DateTime.now();
+    final live = friends.where((f) => f.focusingAt(now)).length;
+    final shown = [...friends]..sort((a, b) => (b.focusingAt(now) ? 1 : 0) - (a.focusingAt(now) ? 1 : 0));
+    return Pressable(
+      onTap: () => context.push('/friends'),
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        child: Row(children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.success.withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: const Center(child: Text('👥', style: TextStyle(fontSize: 20))),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('الأصدقاء', style: t.titleMedium),
+              Text(
+                friends.isEmpty
+                    ? 'أضف أصحابك بالكود وركّزوا سوا'
+                    : live > 0
+                        ? '$live يركّزون الحين — انضم لهم'
+                        : '${friends.length} أصدقاء',
+                style: t.bodySmall?.copyWith(color: live > 0 ? AppColors.success : null),
+              ),
+            ]),
+          ),
+          SizedBox(
+            width: 30.0 + 22 * (shown.take(4).length - 1).clamp(0, 3),
+            height: 34,
+            child: Stack(children: [
+              for (final (i, f) in shown.take(4).indexed)
+                PositionedDirectional(
+                  start: i * 22.0,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: f.focusingAt(now) ? AppColors.success : AppColors.surface, width: 2),
+                    ),
+                    child: CharacterBust(avatar: f.avatar, size: 30, ring: false),
+                  ),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 4),
+          const Icon(Icons.chevron_left_rounded, color: AppColors.textTertiary),
+        ]),
+      ),
+    );
   }
 }

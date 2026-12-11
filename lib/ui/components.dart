@@ -360,19 +360,7 @@ class CharacterBust extends StatelessWidget {
         ),
         border: ring ? Border.all(color: AppColors.amber.withValues(alpha: 0.55), width: 1.6) : null,
       ),
-      child: ClipOval(
-        child: OverflowBox(
-          maxWidth: size * 2.0,
-          maxHeight: size * 2.0 * 1.5,
-          alignment: const Alignment(0, -0.9),
-          child: Character(
-            avatar: avatar,
-            width: size * 2.0,
-            mood: CharacterMood.happy,
-            animate: false,
-          ),
-        ),
-      ),
+      child: ClipOval(child: CharacterPortrait(avatar: avatar)),
     );
   }
 }
@@ -458,3 +446,32 @@ class FadeSlideIn extends StatelessWidget {
     );
   }
 }
+
+/// ورقة سفلية زجاجية.
+Future<T?> showGlassSheet<T>(BuildContext context, Widget child) => showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.55),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: GlassCard(
+              padding: const EdgeInsets.fromLTRB(22, 12, 22, 22),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(4)),
+                ),
+                child,
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+

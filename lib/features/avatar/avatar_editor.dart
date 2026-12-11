@@ -107,9 +107,12 @@ enum _Tab { skin, hair, color, outfit }
 
 /// محرر الشخصية: تبويبات + خيارات بمعاينة حيّة.
 class AvatarEditor extends StatefulWidget {
-  const AvatarEditor({super.key, required this.avatar, required this.onChanged});
+  const AvatarEditor({super.key, required this.avatar, required this.onChanged, this.level = 1});
   final Avatar avatar;
   final ValueChanged<Avatar> onChanged;
+
+  /// مستوى المستخدم: بعض اللبس ينفتح بالمستوى.
+  final int level;
 
   static Avatar random([math.Random? r]) {
     final rnd = r ?? math.Random();
@@ -117,7 +120,7 @@ class AvatarEditor extends StatefulWidget {
       skin: rnd.nextInt(Avatar.skinTones.length),
       hair: rnd.nextInt(Avatar.hairStyles.length),
       hairColor: rnd.nextInt(Avatar.hairColors.length),
-      outfit: rnd.nextInt(Avatar.outfits.length),
+      outfit: rnd.nextInt(Avatar.outfits.where((o) => o.level <= 1).length),
     );
   }
 
@@ -183,7 +186,7 @@ class _AvatarEditorState extends State<AvatarEditor> {
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
               child: Text(
-                a.hairStyle == HairStyle.hijab ? 'لون الحجاب' : 'الغترة والشماغ لونهم ثابت، اللون يتغير للشعر بس',
+                a.hairStyle == HairStyle.hijab ? 'لون الحجاب' : 'الغترة لونها ثابت، اللون يتغير للحواجب واللحية',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -207,7 +210,17 @@ class _AvatarEditorState extends State<AvatarEditor> {
           selected: a.outfit,
           label: (i) => Avatar.outfits[i].label,
           preview: (i) => _BodyPreview(avatar: a.copyWith(outfit: i)),
-          onTap: (i) => _set(a.copyWith(outfit: i)),
+          lockedAt: (i) => Avatar.outfits[i].level > widget.level ? Avatar.outfits[i].level : null,
+          onTap: (i) {
+            if (Avatar.outfits[i].level > widget.level) {
+              HapticFeedback.heavyImpact();
+              ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                SnackBar(content: Text('ينفتح في المستوى ${Avatar.outfits[i].level} — كمّل تركيز 💪')),
+              );
+              return;
+            }
+            _set(a.copyWith(outfit: i));
+          },
         );
     }
   }
@@ -343,6 +356,7 @@ class _OptionGrid extends StatelessWidget {
     required this.label,
     required this.preview,
     required this.onTap,
+    this.lockedAt,
   });
 
   final int count;
@@ -350,6 +364,9 @@ class _OptionGrid extends StatelessWidget {
   final String Function(int) label;
   final Widget Function(int) preview;
   final ValueChanged<int> onTap;
+
+  /// لو مقفول: المستوى اللي ينفتح فيه.
+  final int? Function(int)? lockedAt;
 
   @override
   Widget build(BuildContext context) {
@@ -365,10 +382,11 @@ class _OptionGrid extends StatelessWidget {
       itemCount: count,
       itemBuilder: (_, i) {
         final sel = i == selected % count;
+        final lock = lockedAt?.call(i);
         return Semantics(
           selected: sel,
           button: true,
-          label: label(i),
+          label: lock == null ? label(i) : '${label(i)}، مقفول لين المستوى $lock',
           child: Pressable(
             onTap: () => onTap(i),
             child: AnimatedContainer(
@@ -388,7 +406,27 @@ class _OptionGrid extends StatelessWidget {
                 ),
               ),
               child: Column(children: [
-                Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(16), child: preview(i))),
+                Expanded(
+                  child: Stack(fit: StackFit.expand, children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: Opacity(opacity: lock == null ? 1 : 0.35, child: preview(i)),
+                    ),
+                    if (lock != null)
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text('🔒 $lock',
+                              style: const TextStyle(
+                                  fontFamily: appFont, fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                        ),
+                      ),
+                  ]),
+                ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 7),
                   child: Text(label(i),
@@ -413,14 +451,7 @@ class _HeadPreview extends StatelessWidget {
   final Avatar avatar;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (_, c) => OverflowBox(
-          maxWidth: c.maxWidth * 2.2,
-          maxHeight: c.maxWidth * 2.2 * 1.5,
-          alignment: const Alignment(0, -0.955),
-          child: Character(avatar: avatar, width: c.maxWidth * 2.2, animate: false),
-        ),
-      );
+  Widget build(BuildContext context) => CharacterPortrait(avatar: avatar, zoom: 2.2, alignY: -0.955);
 }
 
 class _BodyPreview extends StatelessWidget {

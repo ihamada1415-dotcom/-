@@ -65,6 +65,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/library/
+    - assets/characters/
   fonts:
     - family: IBMPlexSansArabic
       fonts:

@@ -4,11 +4,15 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:library_focus/features/avatar/character_atlas.dart';
 import 'package:library_focus/features/library/library_backdrop.dart';
 import 'package:material_ui/material_ui.dart' show AssetImage, precacheImage;
 
 /// أدوات لتصوير الواجهات من الاختبارات (تشتغل بس لو SCREENSHOT_DIR موجود).
 String? get screenshotDir => Platform.environment['SCREENSHOT_DIR'];
+
+/// الصور تستخدم شخصيات الـ 3D (لو VECTOR=1 ترسم بالفيكتور).
+bool get use3dCharacters => Platform.environment['VECTOR'] != '1';
 
 Future<void> loadAppFonts() async {
   final loader = FontLoader('IBMPlexSansArabic');
@@ -38,7 +42,10 @@ Future<void> snap(WidgetTester tester, Finder target, String name, {double ratio
   if (dir == null) return;
   // صور المشهد (رندر Blender) تتحمّل بشكل غير متزامن
   final ctx = tester.binding.rootElement!;
-  await tester.runAsync(() => Future.wait([for (final p in LibraryArt.all) precacheImage(AssetImage(p), ctx)]));
+  await tester.runAsync(() => Future.wait([
+        for (final p in LibraryArt.all) precacheImage(AssetImage(p), ctx),
+        if (!use3dCharacters) Future.value() else CharacterAtlas.instance.load(),
+      ]));
   await tester.pump();
   RenderObject? ro = tester.renderObject(target);
   while (ro != null && ro is! RenderRepaintBoundary) {

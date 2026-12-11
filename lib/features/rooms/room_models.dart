@@ -44,6 +44,7 @@ class Room {
     required this.isPublic,
     this.code,
     this.capacity = Room.defaultCapacity,
+    this.ownerUid,
   });
 
   static const defaultCapacity = 12;
@@ -53,6 +54,7 @@ class Room {
   final bool isPublic;
   final String? code;
   final int capacity;
+  final String? ownerUid;
 
   factory Room.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data() ?? const {};
@@ -62,6 +64,7 @@ class Room {
       isPublic: d['type'] != 'private',
       code: d['code'] as String?,
       capacity: (d['capacity'] as num?)?.toInt() ?? defaultCapacity,
+      ownerUid: d['ownerUid'] as String?,
     );
   }
 }
@@ -73,6 +76,8 @@ class UserProfile {
     required this.avatar,
     this.coins = 0,
     this.totalFocusMin = 0,
+    this.friendCode,
+    this.focus,
   });
 
   final String uid;
@@ -80,6 +85,13 @@ class UserProfile {
   final Avatar avatar;
   final int coins;
   final int totalFocusMin;
+  final String? friendCode;
+
+  /// لو يركّز الحين: وين ولين متى (يشوفها أصدقاؤه).
+  final FocusStatus? focus;
+
+  /// يركّز فعلًا (الوقت ما خلص).
+  bool focusingAt(DateTime now) => focus != null && focus!.endsAt.isAfter(now);
 
   factory UserProfile.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final d = doc.data()!;
@@ -89,7 +101,23 @@ class UserProfile {
       avatar: Avatar.fromMap((d['avatar'] as Map?)?.cast<String, dynamic>()),
       coins: (d['coins'] as num?)?.toInt() ?? 0,
       totalFocusMin: (d['totalFocusMin'] as num?)?.toInt() ?? 0,
+      friendCode: d['friendCode'] as String?,
+      focus: FocusStatus.fromMap(d['focus']),
     );
+  }
+}
+
+class FocusStatus {
+  const FocusStatus({required this.roomId, required this.roomName, required this.endsAt});
+  final String roomId;
+  final String roomName;
+  final DateTime endsAt;
+
+  static FocusStatus? fromMap(Object? m) {
+    if (m is! Map) return null;
+    final end = m['endsAt'];
+    if (m['roomId'] is! String || end is! Timestamp) return null;
+    return FocusStatus(roomId: m['roomId'] as String, roomName: m['roomName'] as String? ?? '', endsAt: end.toDate());
   }
 }
 

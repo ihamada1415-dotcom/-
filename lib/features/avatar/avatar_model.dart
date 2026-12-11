@@ -47,6 +47,11 @@ class Avatar {
     Outfit('عباية', OutfitKind.abaya, Color(0xFF26242B)),
     Outfit('جاكيت', OutfitKind.jacket, Color(0xFF2F3E5C)),
     Outfit('تيشيرت', OutfitKind.tee, Color(0xFFC99A45)),
+    // تنفتح بالمستوى
+    Outfit('ثوب كحلي', OutfitKind.thobe, Color(0xFF2B3A55), level: 3),
+    Outfit('هودي ذهبي', OutfitKind.hoodie, Color(0xFFC9A045), level: 5),
+    Outfit('جاكيت عنابي', OutfitKind.jacket, Color(0xFF6E2633), level: 8),
+    Outfit('سويتر زيتي', OutfitKind.sweater, Color(0xFF5E6B3A), level: 12),
   ];
 
   Color get skinColor => skinTones[skin % skinTones.length];
@@ -102,10 +107,13 @@ enum HairStyle {
 enum OutfitKind { tee, hoodie, sweater, thobe, abaya, jacket }
 
 class Outfit {
-  const Outfit(this.label, this.kind, this.color);
+  const Outfit(this.label, this.kind, this.color, {this.level = 1});
   final String label;
   final OutfitKind kind;
   final Color color;
+
+  /// المستوى اللي ينفتح فيه (١ = مفتوح من البداية).
+  final int level;
 
   /// لبس طويل يغطي الرجلين.
   bool get long => kind == OutfitKind.thobe || kind == OutfitKind.abaya;

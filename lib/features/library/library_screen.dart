@@ -9,6 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../providers.dart';
+import '../progress/progress.dart';
+import '../social/room_sheet.dart';
+import '../progress/progress_widgets.dart';
 import '../../theme.dart';
 import '../../ui/components.dart';
 import '../avatar/character_painter.dart';
@@ -62,6 +65,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Future<void> _resolveRoom() async {
     if (!_isPublic) {
       setState(() => _roomId = widget.roomId);
+      // نحفظها بـ "غرفي" عشان يرجع لها بسرعة
+      final uid = ref.read(uidProvider);
+      try {
+        final room = await ref.read(roomRepositoryProvider).watchRoom(widget.roomId!).first;
+        if (uid != null && !room.isPublic) await ref.read(socialRepositoryProvider).rememberRoom(uid, room);
+        if (uid != null) await ref.read(socialRepositoryProvider).dismissInvite(uid, room.id);
+      } catch (_) {}
       return;
     }
     try {
@@ -132,6 +142,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       )..addListener(_onSessionChanged);
       unawaited(WakelockPlus.enable().catchError((_) {}));
       controller.start(duration);
+      // أصدقاؤك يشوفون إنك تركّز الحين ويقدرون ينضمون
+      unawaited(ref
+          .read(socialRepositoryProvider)
+          .setFocus(profile.uid,
+              roomId: roomId,
+              roomName: ref.read(roomProvider(roomId)).value?.name ?? 'المكتبة',
+              endsAt: DateTime.now().add(duration))
+          .catchError((_) {}));
       setState(() {
         _session = controller;
         _mySessionId = sessionId;
@@ -163,6 +181,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (s == null) return;
     if (s.status == SessionStatus.burned) HapticFeedback.heavyImpact();
     if (s.status == SessionStatus.completed) HapticFeedback.mediumImpact();
+    if (!s.isRunning) {
+      final uid = ref.read(uidProvider);
+      if (uid != null) unawaited(ref.read(socialRepositoryProvider).clearFocus(uid).catchError((_) {}));
+    }
     if (mounted) setState(() {});
   }
 
@@ -275,6 +297,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 code: room?.code,
                 count: seats.length,
                 onBack: running ? _confirmLeave : () => context.pop(),
+                onInfo: room == null || room.isPublic ? null : () => showRoomSheet(context, room),
               ),
               const SizedBox(height: 10),
               for (final t in _toasts)
@@ -310,12 +333,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.title, required this.code, required this.count, required this.onBack});
+  const _TopBar({required this.title, required this.code, required this.count, required this.onBack, this.onInfo});
 
   final String title;
   final String? code;
   final int count;
   final VoidCallback onBack;
+  final VoidCallback? onInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -344,13 +368,14 @@ class _TopBar extends StatelessWidget {
             if (code != null)
               Semantics(
                 button: true,
-                label: 'نسخ كود الغرفة',
+                label: 'الغرفة: الكود ودعوة الأصدقاء',
                 child: Pressable(
-                  onTap: () {
-                    Clipboard.setData(ClipboardData(text: code!));
-                    ScaffoldMessenger.of(context)
-                        .showSnackBar(SnackBar(content: Text('انسخ الكود $code — أرسله لأصحابك')));
-                  },
+                  onTap: onInfo ??
+                      () {
+                        Clipboard.setData(ClipboardData(text: code!));
+                        ScaffoldMessenger.of(context)
+                            .showSnackBar(SnackBar(content: Text('انسخ الكود $code — أرسله لأصحابك')));
+                      },
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
@@ -360,7 +385,7 @@ class _TopBar extends StatelessWidget {
                     child: const Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.ios_share_rounded, size: 15, color: AppColors.amber),
                       SizedBox(width: 4),
-                      Text('شارك',
+                      Text('ادعُ',
                           style: TextStyle(
                               fontFamily: appFont, fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.amber)),
                     ]),
@@ -729,6 +754,8 @@ class _ResultOverlay extends ConsumerWidget {
                     const SizedBox(width: 8),
                     InfoPill(icon: '⏱️', text: '$mins د', color: AppColors.success),
                   ]),
+                  const SizedBox(height: 16),
+                  LevelBar(level: ref.watch(levelProvider)),
                 ],
                 const SizedBox(height: 22),
                 PrimaryButton(

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'features/avatar/avatar_editor_screen.dart';
 import 'features/home/home_screen.dart';
 import 'features/library/library_screen.dart';
+import 'features/social/friends_screen.dart';
 import 'features/stats/stats_screen.dart';
 import 'providers.dart';
 import 'theme.dart';
@@ -47,6 +48,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/', pageBuilder: (_, s) => _page(s, const HomeScreen())),
       GoRoute(path: '/avatar', pageBuilder: (_, s) => _page(s, const AvatarEditorScreen())),
       GoRoute(path: '/stats', pageBuilder: (_, s) => _page(s, const StatsScreen())),
+      GoRoute(path: '/friends', pageBuilder: (_, s) => _page(s, const FriendsScreen())),
       GoRoute(
         path: '/library/:roomId',
         pageBuilder: (_, s) {

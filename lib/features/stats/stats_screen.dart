@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../providers.dart';
 import '../../theme.dart';
 import '../../ui/components.dart';
+import '../progress/progress.dart';
+import '../progress/progress_widgets.dart';
 import '../rooms/room_models.dart';
 
 class StatsScreen extends ConsumerWidget {
@@ -43,6 +45,23 @@ class StatsScreen extends ConsumerWidget {
                       _Kpi(label: 'روم محروق', value: '${summary.burnedCount}', icon: '🔥'),
                       _Kpi(label: 'أيام متتالية', value: '${summary.streakDays}', icon: '📅'),
                     ]),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 16),
+              FadeSlideIn(
+                delay: const Duration(milliseconds: 40),
+                child: GlassCard(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    LevelBar(level: ref.watch(levelProvider)),
+                    const SizedBox(height: 16),
+                    Text('الأوسمة  ${ref.watch(unlockedProvider).length}/${achievements.length}', style: t.titleMedium),
+                    const SizedBox(height: 10),
+                    AchievementsGrid(unlocked: ref.watch(unlockedProvider)),
+                    const SizedBox(height: 16),
+                    Text('لبس ينفتح بالمستوى', style: t.titleMedium),
+                    const SizedBox(height: 6),
+                    UnlocksRow(level: ref.watch(levelProvider).number),
                   ]),
                 ),
               ),

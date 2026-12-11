@@ -644,12 +644,12 @@ def build_lips():
         if z > 0:  # قوس كيوبيد
             Z -= 0.0012 * gauss(x * x, 0.12)
             Z += 0.0006 * gauss((abs(x) - 0.25) ** 2, 0.12)
-        Y = y * 0.0062 * w
+        Y = y * 0.0048 * w
         # ابتسامة خفيفة: الأطراف لفوق
         Z += 0.0018 * x * x
         v.co = Vector((X, Y, Z))
     o = obj_from_bm(bm, "lips", M["lips"], "skin")
-    o.location = HEAD_C + Vector((0, -0.1005, -0.0605))
+    o.location = HEAD_C + Vector((0, -0.0935, -0.0605))
     return o
 
 
@@ -960,7 +960,7 @@ def hijab_cover():
     head_part.location = HEAD_C
     solidify(head_part, 0.004)
     # الجزء النازل على الكتفين والصدر (مثل الجرس)
-    prof = [(0.09, 0.0), (0.085, -0.04), (0.105, -0.09), (0.165, -0.13), (0.215, -0.17), (0.225, -0.22), (0.215, -0.27)]
+    prof = [(0.09, 0.0), (0.086, -0.04), (0.1, -0.08), (0.135, -0.11), (0.162, -0.14), (0.172, -0.17), (0.17, -0.19)]
     drape = lathe("hijab_drape", prof, M["drape"], "cover", segs=72, center=HEAD_C + Vector((0, 0.008, -0.1)), squash=(1.0, 0.72))
     solidify(drape, 0.004)
     add_mod_subsurf(drape, 1)
@@ -1003,7 +1003,7 @@ def ghutra_cover():
     parts.append(fall)
     # العقال: حلقتين رفيعة
     agal = []
-    for k, (rz, rr) in enumerate(((0.066, 0.0), (0.053, 0.002))):
+    for k, (rz, rr) in enumerate(((0.04, 0.0), (0.027, 0.003))):
         bpy.ops.mesh.primitive_torus_add(major_radius=hx * 1.2 + rr, minor_radius=0.0058, major_segments=96, minor_segments=16,
                                          location=HEAD_C + Vector((0, 0.008, rz)))
         t = bpy.context.active_object
@@ -1206,7 +1206,7 @@ def outfit_hoodie(body):
 
 def outfit_sweater(body):
     main = outfit_long(body, "sweater", M["knit"], push=0.011, neck_r=0.05)
-    collar = lathe("collar", [(0.05, 0.012), (0.056, 0.0), (0.06, -0.01)], M["rib"], "outfit", center=(0, 0.004, 1.112))
+    collar = lathe("collar", [(0.05, 0.012), (0.057, -0.008), (0.066, -0.03)], M["rib"], "outfit", center=(0, 0.004, 1.112))
     return {"outfit": [main, collar], "outfitFixed": []}
 
 
@@ -1261,8 +1261,12 @@ def outfit_abaya(body):
     return {"outfit": [main, skirt], "outfitFixed": trim}
 
 
+def outfit_tee_long(body):
+    return {"outfit": [outfit_long(body, "teeLong", M["cloth"], push=0.008, hem=0.665)], "outfitFixed": []}
+
+
 def build_outfit(kind, body):
-    return {"tee": outfit_tee, "hoodie": outfit_hoodie, "sweater": outfit_sweater, "jacket": outfit_jacket,
+    return {"tee": outfit_tee, "teeLong": outfit_tee_long, "hoodie": outfit_hoodie, "sweater": outfit_sweater, "jacket": outfit_jacket,
             "thobe": outfit_thobe, "abaya": outfit_abaya}[kind](body)
 
 
@@ -1276,36 +1280,64 @@ def build_legs(body):
 
 
 # ═══════════════ البناء ═══════════════
+STYLES = ["short", "long", "curly", "bun", "cap", "hijab", "ghutra"]
+OUTFITS = ["tee", "teeLong", "hoodie", "sweater", "jacket", "thobe", "abaya"]
+RIGID_CHEST = ("hood", "collar", "thobe_collar", "lapel", "cord", "tip", "tb", "trim")
+
 body = build_body()
 head = build_head()
 ears = build_ears()
 face = build_face()
 lips = build_lips()
-hair = build_hair(args.hair)
-outfit = build_outfit(args.outfit, body)
 legs = build_legs(body)
 beard = build_beard(full=True)
-
-# الربط بالهيكل
 bind_auto(body)
-for grp in (outfit.get("outfit", []), outfit.get("outfitFixed", []), legs):
-    for o in grp:
-        if o.name.startswith(("hood", "pocket", "collar", "thobe_collar", "lapel", "cord", "tip", "tb", "trim")):
-            if o.name.startswith("hoodie"):
-                bind_weights_from(o, body)
-            else:
-                bind_rigid(o, "chest" if not o.name.startswith("pocket") else "spine")
-        elif o.name.endswith("skirt"):
+for o in legs:
+    bind_weights_from(o, body)
+
+
+def bind_outfit(objs):
+    for o in objs:
+        if o.name.startswith(RIGID_CHEST) and not o.name.startswith("hoodie"):
+            bind_rigid(o, "chest")
+        elif o.name.startswith("pocket"):
+            bind_rigid(o, "spine")
+        elif "skirt" in o.name:
             bind_rigid(o, "hips")
         else:
             bind_weights_from(o, body)
-head_parts = [head, lips, beard, *ears, *face["eyes"], *face["lid_upper"], *face["lid_lower"], *face["lid_closed"],
-              *face["brow"], *hair["hairF"], *hair["hairB"], *hair.get("cover", []), *hair.get("coverFixed", [])]
-for o in head_parts:
-    if o.name.startswith(("hijab_drape", "ghutra_back", "hl_back", "hl_side")):
-        bind_rigid(o, "neck" if not o.name.startswith(("hl_side", "ghutra_side")) else "head")
-    else:
-        bind_rigid(o, "head")
+
+
+def bind_head(objs):
+    for o in objs:
+        if o.name.startswith(("hijab_drape", "ghutra_back", "hl_back")):
+            bind_rigid(o, "neck")
+        else:
+            bind_rigid(o, "head")
+
+
+bind_head([head, lips, beard, *ears, *face["eyes"], *face["lid_upper"], *face["lid_lower"], *face["lid_closed"],
+           *face["brow"]])
+
+# في وضع الرندر نبني كل الشعرات وكل اللبس، كل وحدة بمجموعة لحالها
+VARIANT_COLLS = []
+for st in (STYLES if args.render else [args.hair]):
+    h = build_hair(st)
+    for key, objs in h.items():
+        bind_head(objs)
+        for o in objs:
+            for ch in [o, *o.children]:
+                link(ch, f"{key}_{st}" if args.render else key)
+        if args.render and objs:
+            VARIANT_COLLS.append(f"{key}_{st}")
+for kind in (OUTFITS if args.render else [args.outfit]):
+    of = build_outfit(kind, body)
+    for key, objs in of.items():
+        bind_outfit(objs)
+        for o in objs:
+            link(o, f"{key}_{kind}" if args.render else key)
+        if args.render and objs:
+            VARIANT_COLLS.append(f"{key}_{kind}")
 
 
 # ═══════════════ الوضعيات ═══════════════
@@ -1330,6 +1362,14 @@ def pose(spec):
         else:
             head_p = rest.translation + off
         rest_rot = rest.to_3x3()
+        side = name[-1]
+        if name.startswith("upperarm") and f"ik.{side}" in spec:
+            tgt, pole = spec[f"ik.{side}"]
+            u_dir, f_dir = ik_dirs(head_p, Vector(tgt), RIG.data.bones[name].length,
+                                   RIG.data.bones[f"forearm.{side}"].length, Vector(pole))
+            spec = dict(spec)
+            spec[name] = tuple(u_dir)
+            spec[f"forearm.{side}"] = tuple(f_dir)
         if name in spec:
             val = spec[name]
             twist = 0
@@ -1351,26 +1391,213 @@ def pose(spec):
         bpy.context.view_layer.update()
 
 
-def seated(extra, lean=0.0):
+def ik_dirs(a, target, l1, l2, pole):
+    """IK لعظمتين: اتجاه العضد والساعد عشان الرسغ يوصل للهدف، والكوع ناحية pole."""
+    d = target - a
+    L = min(d.length, (l1 + l2) * 0.999)
+    dn = d.normalized()
+    ca = max(-1.0, min(1.0, (l1 * l1 + L * L - l2 * l2) / (2 * l1 * L)))
+    A = math.acos(ca)
+    pv = pole - dn * pole.dot(dn)
+    pv = pv.normalized() if pv.length > 1e-6 else Vector((0, 0, -1))
+    u = dn * math.cos(A) + pv * math.sin(A)
+    elbow = a + u * l1
+    f = (a + dn * L - elbow).normalized()
+    return u, f
+
+
+def seated(extra):
     base = {
         "hips_offset": (0, 0.0, -0.12),
         "thigh.L": (0.03, -1, 0.02), "thigh.R": (-0.03, -1, 0.02),
         "shin.L": (0, 0.1, -1), "shin.R": (0, 0.1, -1),
         "foot.L": (0, -1, -0.2), "foot.R": (0, -1, -0.2),
+        "spine": (0, -0.1, 1), "chest": (0, -0.18, 1), "neck": (0, -0.35, 1),
     }
     base.update(extra)
     return base
+
+
+TZ = 0.785  # ارتفاع الرسغ فوق سطح الطاولة
+POLE_R, POLE_L = (-1, 0.4, -0.7), (1, 0.4, -0.7)
+
+
+def look(dx, dz, twist=0):
+    """اتجاه الراس: dx يمين/يسار، dz فوق/تحت (سالب = ينزل)."""
+    return ((dx, -0.35 + dz * -1, 1), twist)
+
+
+def walk_pose(k):
+    p = 2 * math.pi * k / 6
+    out = {"hips_offset": (0, 0, -0.012 * abs(math.cos(p)))}
+    for side, sg in (("L", 1), ("R", -1)):
+        ph = p if side == "L" else p + math.pi
+        sw = math.sin(ph)
+        bend = max(0.0, math.cos(ph))
+        out[f"thigh.{side}"] = (sg * 0.03, -0.45 * sw, -1)
+        out[f"shin.{side}"] = (0, -0.45 * sw + 0.75 * bend, -1)
+        out[f"foot.{side}"] = (0, -1, -0.25 + 0.4 * bend)
+        out[f"upperarm.{side}"] = (sg * 0.12, 0.32 * sw, -1)
+        out[f"forearm.{side}"] = (sg * 0.06, 0.3 * sw - 0.35, -1)
+    out["spine"] = (0, -0.05, 1)
+    out["head"] = ((0, -0.12, 1), 0)
+    return out
 
 
 POSES = {
     "stand": {"upperarm.L": (0.14, 0.03, -1), "upperarm.R": (-0.14, 0.03, -1),
               "forearm.L": (0.06, -0.12, -1), "forearm.R": (-0.06, -0.12, -1)},
     "writing": seated({
-        "spine": (0, -0.1, 1), "chest": (0, -0.2, 1), "neck": (0, -0.4, 1), "head": ((0, -0.62, 1), 0),
-        "upperarm.R": (-0.12, -0.55, -0.83), "forearm.R": (0.45, -1, 0.06), "hand.R": ((0.45, -1, -0.5), -50),
-        "upperarm.L": (0.12, -0.5, -0.86), "forearm.L": (-0.5, -1, 0.04), "hand.L": ((-0.7, -1, -0.12), 70),
+        "head": look(0.0, 0.3),
+        "ik.R": ((-0.05, -0.44, TZ), POLE_R), "hand.R": ((0.45, -1, -0.5), -50),
+        "ik.L": ((0.13, -0.42, TZ), POLE_L), "hand.L": ((-0.7, -1, -0.12), 70),
     }),
+    "writing1": seated({
+        "head": look(-0.04, 0.27, -4),
+        "ik.R": ((-0.02, -0.46, TZ + 0.004), POLE_R), "hand.R": ((0.55, -1, -0.45), -45),
+        "ik.L": ((0.13, -0.42, TZ), POLE_L), "hand.L": ((-0.7, -1, -0.12), 70),
+    }),
+    "writingG": seated({
+        "chest": (0, -0.1, 1), "neck": (0, -0.15, 1), "head": look(0.35, -0.2, 22),
+        "ik.R": ((-0.05, -0.44, TZ), POLE_R), "hand.R": ((0.45, -1, -0.5), -50),
+        "ik.L": ((0.13, -0.42, TZ), POLE_L), "hand.L": ((-0.7, -1, -0.12), 70),
+    }),
+    "read": seated({
+        "head": look(0.0, 0.25),
+        "ik.R": ((-0.075, -0.33, 0.93), (-1, 0.2, -1)), "hand.R": ((0.4, -0.4, 1), 80),
+        "ik.L": ((0.075, -0.33, 0.93), (1, 0.2, -1)), "hand.L": ((-0.4, -0.4, 1), -80),
+    }),
+    "read1": seated({
+        "head": look(0.05, 0.22, 6),
+        "ik.R": ((-0.07, -0.335, 0.925), (-1, 0.2, -1)), "hand.R": ((0.4, -0.4, 1), 80),
+        "ik.L": ((0.08, -0.325, 0.935), (1, 0.2, -1)), "hand.L": ((-0.4, -0.4, 1), -80),
+    }),
+    "readG": seated({
+        "chest": (0, -0.1, 1), "neck": (0, -0.15, 1), "head": look(-0.35, -0.2, -22),
+        "ik.R": ((-0.075, -0.33, 0.92), (-1, 0.2, -1)), "hand.R": ((0.4, -0.4, 1), 80),
+        "ik.L": ((0.075, -0.33, 0.92), (1, 0.2, -1)), "hand.L": ((-0.4, -0.4, 1), -80),
+    }),
+    "laptop": seated({
+        "head": look(0.0, 0.05),
+        "ik.R": ((-0.07, -0.5, TZ), POLE_R), "hand.R": ((0.15, -1, -0.15), -5),
+        "ik.L": ((0.07, -0.5, TZ), POLE_L), "hand.L": ((-0.15, -1, -0.15), 5),
+    }),
+    "laptop1": seated({
+        "head": look(0.03, 0.02, 3),
+        "ik.R": ((-0.06, -0.51, TZ + 0.006), POLE_R), "hand.R": ((0.15, -1, -0.25), -5),
+        "ik.L": ((0.08, -0.49, TZ), POLE_L), "hand.L": ((-0.15, -1, -0.1), 5),
+    }),
+    "laptopG": seated({
+        "chest": (0, -0.12, 1), "neck": (0, -0.15, 1), "head": look(0.35, -0.2, 22),
+        "ik.R": ((-0.07, -0.5, TZ), POLE_R), "hand.R": ((0.15, -1, -0.15), -5),
+        "ik.L": ((0.07, -0.5, TZ), POLE_L), "hand.L": ((-0.15, -1, -0.15), 5),
+    }),
+    "chin": seated({
+        "chest": (0.04, -0.22, 1), "neck": (0.08, -0.3, 1), "head": look(0.12, 0.1, -8),
+        "ik.L": ((0.03, -0.15, 0.985), (0.4, -0.5, -1)), "hand.L": ((-0.2, -0.15, 1), -90),
+        "ik.R": ((-0.08, -0.43, TZ), POLE_R), "hand.R": ((0.5, -1, -0.15), -60),
+    }),
+    "chin1": seated({
+        "chest": (0.04, -0.22, 1), "neck": (0.08, -0.3, 1), "head": look(0.16, 0.06, -12),
+        "ik.L": ((0.03, -0.15, 0.985), (0.4, -0.5, -1)), "hand.L": ((-0.2, -0.15, 1), -90),
+        "ik.R": ((-0.07, -0.44, TZ), POLE_R), "hand.R": ((0.5, -1, -0.2), -60),
+    }),
+    "rise": {
+        "hips_offset": (0, -0.04, -0.07),
+        "thigh.L": (0.03, -1, -0.75), "thigh.R": (-0.03, -1, -0.75),
+        "shin.L": (0, 0.25, -1), "shin.R": (0, 0.25, -1),
+        "foot.L": (0, -1, -0.2), "foot.R": (0, -1, -0.2),
+        "spine": (0, -0.35, 1), "chest": (0, -0.4, 1), "neck": (0, -0.3, 1), "head": look(0, -0.1),
+        "ik.R": ((-0.16, -0.36, TZ), POLE_R), "hand.R": ((0.1, -1, -0.3), 0),
+        "ik.L": ((0.16, -0.36, TZ), POLE_L), "hand.L": ((-0.1, -1, -0.3), 0),
+    },
+    "cheer": {"upperarm.L": (0.55, -0.15, 1), "forearm.L": (0.25, -0.15, 1), "hand.L": (0.2, -0.1, 1),
+              "upperarm.R": (-0.55, -0.15, 1), "forearm.R": (-0.25, -0.15, 1), "hand.R": (-0.2, -0.1, 1),
+              "head": look(0, -0.4)},
+    "cheer1": {"upperarm.L": (0.8, -0.1, 0.6), "forearm.L": (0.45, -0.1, 1), "hand.L": (0.3, -0.1, 1),
+               "upperarm.R": (-0.8, -0.1, 0.6), "forearm.R": (-0.45, -0.1, 1), "hand.R": (-0.3, -0.1, 1),
+               "head": look(0, -0.45), "hips_offset": (0, 0, 0.02)},
 }
+for k in range(6):
+    POSES[f"walk{k}"] = walk_pose(k)
+POSES["full"] = POSES["stand"]
+
+# ═══════════════ الأغراض (دفتر، قلم، كتاب، لابتوب) ═══════════════
+def hand_tip(side):
+    pb = RIG.pose.bones[f"hand.{side}"]
+    return RIG.matrix_world @ pb.tail, RIG.matrix_world @ pb.head
+
+
+def box(name, size, loc, mat, cname="props", rot=(0, 0, 0), bevel=0.002):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc, rotation=rot)
+    o = bpy.context.active_object
+    o.name = name
+    o.scale = size
+    o.data.materials.append(mat)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if bevel:
+        m = o.modifiers.new("bv", "BEVEL")
+        m.width = bevel
+        m.segments = 2
+    link(o, cname)
+    return o
+
+
+def clear_props():
+    for o in list(coll("props").objects):
+        bpy.data.objects.remove(o)
+
+
+def prop_notebook():
+    nb = box("notebook", (0.2, 0.15, 0.008), (0.02, -0.47, 0.764), M["paper"], rot=(0, 0, math.radians(-8)))
+    cov = box("nb_cover", (0.205, 0.155, 0.003), (0.02, -0.47, 0.7595), M["cover_blue"], rot=(0, 0, math.radians(-8)))
+    for k in range(6):
+        box(f"line{k}", (0.15, 0.0012, 0.0004), (0.025, -0.52 + k * 0.018, 0.7685), M["ink"],
+            rot=(0, 0, math.radians(-8)), bevel=0)
+    tip, base = hand_tip("R")
+    pen_tip = Vector((tip.x + 0.01, tip.y - 0.015, 0.77))
+    top = pen_tip + Vector((0.035, 0.07, 0.11))
+    tube("pen", [pen_tip, top], [0.0035, 0.004], M["pen"], "props", subsurf=0)
+
+
+def prop_book_held():
+    tr, _ = hand_tip("R")
+    tl, _ = hand_tip("L")
+    c = (tr + tl) / 2 + Vector((0, -0.012, 0.0))
+    ang = math.radians(35)  # الكتاب مايل لوجه القارئ
+    w = abs(tl.x - tr.x) + 0.1
+    for s_, mat in ((1, M["cover_red"]),):
+        for side in (1, -1):
+            # نصين الكتاب مفتوحين على شكل V خفيف
+            o = box(f"book{side}", (w / 2, 0.012, 0.2), c + Vector((side * w / 4, 0, 0.02)), mat,
+                    rot=(ang, 0, side * math.radians(-6)))
+            pg = box(f"pages{side}", (w / 2 - 0.006, 0.009, 0.19), c + Vector((side * w / 4, 0.008, 0.026)), M["paper"],
+                     rot=(ang, 0, side * math.radians(-6)))
+
+
+def prop_book_flat():
+    for side in (1, -1):
+        box(f"fbook{side}", (0.13, 0.19, 0.012), (side * 0.067 - 0.05, -0.5, 0.766), M["paper"],
+            rot=(0, side * math.radians(-4), 0))
+    box("fbook_cov", (0.27, 0.2, 0.004), (-0.05, -0.5, 0.7605), M["cover_green"])
+    box("mug", (0.05, 0.05, 0.08), (0.17, -0.42, 0.8), M["white"], bevel=0.02)
+
+
+def prop_laptop():
+    box("lap_base", (0.3, 0.21, 0.014), (0, -0.56, 0.767), M["metal"], bevel=0.004)
+    box("lap_keys", (0.26, 0.09, 0.002), (0, -0.53, 0.7745), M["metal_dark"], bevel=0)
+    hinge = Vector((0, -0.665, 0.775))
+    ang = math.radians(14)  # الشاشة تواجه الشخص، وتميل شوي ناحية الكاميرا
+    lid = box("lap_lid", (0.3, 0.008, 0.2), hinge + Vector((0, -math.sin(ang) * 0.1, math.cos(ang) * 0.1)), M["metal"],
+              rot=(ang, 0, 0), bevel=0.004)
+    box("lap_logo", (0.03, 0.002, 0.03), hinge + Vector((0, -math.sin(ang) * 0.1 - 0.005, math.cos(ang) * 0.1)),
+        M["white"], rot=(ang, 0, 0), bevel=0)
+
+
+PROPS = {"writing": prop_notebook, "writing1": prop_notebook, "writingG": prop_notebook,
+         "read": prop_book_held, "read1": prop_book_held, "readG": prop_book_held,
+         "laptop": prop_laptop, "laptop1": prop_laptop, "laptopG": prop_laptop,
+         "chin": prop_book_flat, "chin1": prop_book_flat}
 
 # ═══════════════ الكاميرا والإضاءة ═══════════════
 TILT = math.radians(22)
@@ -1449,9 +1676,130 @@ if args.preview:
         tb.scale = (1.2, 0.62, 0.04)
         tb.data.materials.append(principled("tablewood", srgb("5a2414"), rough=0.3, coat=0.6))
     pose(POSES.get(args.pose, POSES["stand"]))
-    if args.pose == "stand":
+    if args.pose.startswith("walk"):
+        RIG.rotation_euler = (0, 0, math.pi / 2)
+    if args.pose in PROPS:
+        PROPS[args.pose]()
+    if args.pose in ("stand", "full", "cheer", "cheer1", "rise") or args.pose.startswith("walk"):
         cam_d.ortho_scale = 1.6
         cam.location = Vector((0, 0, 0.74)) - FWD * 10
     scene.render.filepath = os.path.join(args.out, f"prev_{args.pose}_{args.hair}_{args.outfit}.png")
     bpy.ops.render.render(write_still=True)
     print("RENDERED", scene.render.filepath)
+
+
+# ═══════════════ رندر الطبقات (للتطبيق) ═══════════════
+# كل إطار ينرسم كطبقات منفصلة (بشرة، عيون، شعر لكل ستايل، لبس لكل نوع...)
+# على خلية 120×260 وحدة (نفس وحدات رسام الشخصية 100×150، والأصل عند -10,-60).
+CELL_U0, CELL_V0, CELL_W, CELL_H = -10, -60, 120, 260
+PX_PER_UNIT = 2
+
+FRAMES = [
+    # (الاسم، الوضعية، طاولة holdout، يمشي)
+    ("write0", "writing", True), ("write1", "writing1", True), ("writeG", "writingG", True),
+    ("read0", "read", True), ("read1", "read1", True), ("readG", "readG", True),
+    ("laptop0", "laptop", True), ("laptop1", "laptop1", True), ("laptopG", "laptopG", True),
+    ("chin0", "chin", True), ("chin1", "chin1", True),
+    ("rise", "rise", True), ("stand", "stand", False), ("cheer0", "cheer", False), ("cheer1", "cheer1", False),
+    *[(f"walk{k}", f"walk{k}", False) for k in range(6)],
+]
+
+if args.render:
+    def whiten(mname, v=0.5):
+        b = M[mname].node_tree.nodes["Principled BSDF"]
+        col = (v, v, v, 1)
+        b.inputs["Base Color"].default_value = col
+        for nd in M[mname].node_tree.nodes:
+            if nd.type == "MIX" and nd.data_type == "RGBA" and nd.blend_type == "MULTIPLY":
+                nd.inputs["A"].default_value = col
+    for mm in ("skin", "hair", "curl", "brow", "beard", "cloth", "knit", "rib", "drape"):
+        whiten(mm)
+    # الشفايف: أحمر خفيف يتضرب بلون البشرة
+    M["lips"].node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.45, 0.27, 0.26, 1)
+
+    # الطاولة: holdout يخفي اللي تحتها + سطح يلقط الظلال
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -0.28 - 0.31, 0.38))
+    tb = bpy.context.active_object
+    tb.name = "table_holdout"
+    tb.scale = (3, 0.62, 0.76)
+    link(tb, "table")
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, -0.28 - 0.31, 0.7603))
+    sc = bpy.context.active_object
+    sc.name = "shadow_catcher"
+    sc.scale = (3, 0.62, 1)
+    sc.is_shadow_catcher = True
+    link(sc, "shadowcatch")
+    coll("props")
+
+    cam_d.ortho_scale = CELL_H / UNITS_PER_M
+    v_center = CELL_V0 + CELL_H / 2
+    u_center = CELL_U0 + CELL_W / 2
+    RIGHT = Vector((1, 0, 0))
+    cam.location = TABLE_EDGE + UPV * ((104 - v_center) / UNITS_PER_M) + RIGHT * ((u_center - 50) / UNITS_PER_M) - FWD * 10
+    scene.render.resolution_x = CELL_W * PX_PER_UNIT
+    scene.render.resolution_y = CELL_H * PX_PER_UNIT
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+
+    vl = scene.view_layers[0]
+    ALL = [c.name for c in scene.collection.children]
+
+    def set_layer(visible, holdout, indirect=()):
+        for lc in vl.layer_collection.children:
+            n = lc.name
+            if n in ("rig", "lights"):
+                lc.exclude = False
+                lc.holdout = False
+                lc.indirect_only = False
+                continue
+            on = n in visible or n in holdout or n in indirect
+            lc.exclude = not on
+            if on:
+                lc.holdout = n in holdout
+                lc.indirect_only = n in indirect
+
+    def layers_for(has_table, has_props):
+        H = (["table"] if has_table else []) + (["props"] if has_props else [])
+        S = ["skin"]
+        out = [("skin", ["skin"], H), ("eyes", ["eyes"], S + H), ("lids", ["lids"], S + H),
+               ("brows", ["brows"], S + H), ("beard", ["beard"], S + H), ("legs", ["legs"], S + H)]
+        if has_props:
+            out.append(("props", ["props"], S + (["table"] if has_table else [])))
+        if has_table:
+            out.append(("shadow", ["shadowcatch"], [], ["skin", "props", "outfit_tee"]))
+        for c in VARIANT_COLLS:
+            hold = S + H
+            if c.startswith("outfitFixed_"):
+                hold = hold + ["outfit_" + c.split("_", 1)[1]]
+            if c.startswith("coverFixed_"):
+                hold = hold + ["cover_" + c.split("_", 1)[1]]
+            out.append((c, [c], hold))
+        return out
+
+    only = set(args.only.split(",")) if args.only else None
+    manifest = {"cell": [CELL_W, CELL_H], "origin": [CELL_U0, CELL_V0], "pxPerUnit": PX_PER_UNIT, "frames": {}}
+    for fname, pname, has_table in FRAMES:
+        if only and fname not in only:
+            continue
+        clear_props()
+        RIG.rotation_euler = (0, 0, math.pi / 2 if pname.startswith("walk") else 0)
+        bpy.context.view_layer.update()
+        pose(POSES[pname])
+        has_props = pname in PROPS
+        if has_props:
+            PROPS[pname]()
+        names = []
+        for spec in layers_for(has_table, has_props):
+            lname, vis, hold = spec[:3]
+            ind = spec[3] if len(spec) > 3 else ()
+            set_layer(vis, hold, ind)
+            d = os.path.join(args.out, "raw", fname)
+            os.makedirs(d, exist_ok=True)
+            scene.render.filepath = os.path.join(d, lname + ".png")
+            bpy.ops.render.render(write_still=True)
+            names.append(lname)
+        manifest["frames"][fname] = {"table": has_table, "layers": names}
+        print("FRAME", fname, flush=True)
+    with open(os.path.join(args.out, "raw", "manifest.json" if not only else "manifest_partial.json"), "w") as f:
+        json.dump(manifest, f, indent=1)
+    print("DONE")

@@ -8,6 +8,7 @@ import 'features/presence/presence_service.dart';
 import 'features/rooms/room_models.dart';
 import 'features/rooms/room_repository.dart';
 import 'features/session/session_repository.dart';
+import 'features/social/social_repository.dart';
 
 /// النسخة التجريبية (بدون Firebase، وفيها شخصيات وهمية). تنعدّل في main_demo.dart.
 final isDemoProvider = Provider<bool>((_) => false);
@@ -94,4 +95,32 @@ class FocusSummary {
 final focusSummaryProvider = Provider<FocusSummary>((ref) {
   final list = ref.watch(historyProvider).value ?? const <SessionRecord>[];
   return FocusSummary.from(list, DateTime.now());
+});
+
+// ── الأصدقاء والغرف ──
+final socialRepositoryProvider = Provider((ref) => SocialRepository(ref.watch(firestoreProvider)));
+
+final friendsProvider = StreamProvider<List<UserProfile>>((ref) {
+  final uid = ref.watch(uidProvider);
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(socialRepositoryProvider).watchFriends(uid);
+});
+
+final invitesProvider = StreamProvider<List<RoomInvite>>((ref) {
+  final uid = ref.watch(uidProvider);
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(socialRepositoryProvider).watchInvites(uid);
+});
+
+final myRoomsProvider = StreamProvider<List<RecentRoom>>((ref) {
+  final uid = ref.watch(uidProvider);
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(socialRepositoryProvider).watchMyRooms(uid);
+});
+
+/// كود الصداقة (ينولد أول مرة).
+final friendCodeProvider = FutureProvider<String?>((ref) async {
+  final uid = ref.watch(uidProvider);
+  if (uid == null) return null;
+  return ref.watch(socialRepositoryProvider).ensureFriendCode(uid);
 });

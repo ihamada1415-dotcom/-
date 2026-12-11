@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 
 import 'avatar_model.dart';
+import 'character_atlas.dart';
 
 enum CharacterPose { sitting, standing, walking, cheering }
 
@@ -28,7 +29,23 @@ class CharacterPainter extends CustomPainter {
     this.seed = 0,
     this.clipBottom,
     this.sit,
-  });
+    this.fullBody = false,
+    this.facingLeft = false,
+    this.forceVector = false,
+    this.portrait = false,
+  }) : super(repaint: CharacterAtlas.instance);
+
+  /// صورة شخصية (الراس والكتوف) تملى العرض. بس مع صور الـ 3D.
+  final bool portrait;
+
+  /// برا المشهد (المحرر، النتيجة): الجسم كامل داخل الصندوق.
+  final bool fullBody;
+
+  /// يمشي ناحية اليسار (الصور مرسومة ماشية يمين).
+  final bool facingLeft;
+
+  /// يتجاهل صور الـ 3D ويرسم بالفيكتور.
+  final bool forceVector;
 
   final Avatar avatar;
   final CharacterPose pose;
@@ -121,8 +138,79 @@ class CharacterPainter extends CustomPainter {
   }
   double get _walk => math.sin(time * 9.0);
 
+  // ═══════════════ الشخصية الثلاثية الأبعاد (صور Blender) ═══════════════
+
+  /// وش الإطار المناسب الحين.
+  String get _frame3d {
+    final t = time + _offset;
+    switch (pose) {
+      case CharacterPose.sitting:
+        switch (_activity) {
+          case _Activity.writing:
+            if (_glancing) return 'writeG';
+            return (t * 2.3).floor() % 3 == 0 ? 'write1' : 'write0';
+          case _Activity.heldBook:
+            if (_glancing) return 'readG';
+            return (t / 3.2).floor() % 2 == 0 ? 'read0' : 'read1';
+          case _Activity.laptop:
+            if (_glancing) return 'laptopG';
+            return (t * 5).floor() % 2 == 0 ? 'laptop0' : 'laptop1';
+          case _Activity.chinRest:
+            return (t / 4.5).floor() % 2 == 0 ? 'chin0' : 'chin1';
+        }
+      case CharacterPose.standing:
+        return _sitAmount > 0.3 ? 'rise' : 'stand';
+      case CharacterPose.walking:
+        return 'walk${(time * 9 / (2 * math.pi) * 6).floor() % 6}';
+      case CharacterPose.cheering:
+        return 'cheer${(time * 3.2).floor() % 2}';
+    }
+  }
+
+  void _paint3d(Canvas canvas, Size size) {
+    final atlas = CharacterAtlas.instance;
+    final frame = _frame3d;
+    canvas.save();
+    if (portrait) {
+      // الراس والكتوف: من u=18 لـ 82 يملى العرض
+      final s = size.width / 64;
+      canvas.scale(s, s);
+      canvas.translate(-18, 1);
+    } else {
+      canvas.scale(size.width / 100, size.height / 150);
+    }
+    if (portrait) {
+      // ولا شي
+    } else if (fullBody && pose != CharacterPose.sitting) {
+      // من فوق الراس (~0) لتحت الجزمة (~196) داخل الصندوق
+      const k = 150 / 198;
+      canvas.translate(50 * (1 - k), 1);
+      canvas.scale(k, k);
+    } else {
+      // الصور فيها ارتفاع الوقفة الحقيقي، فنلغي رفعة المشهد (standLift)
+      if (!atlas.frameHasTable(frame) && clipBottom != null) {
+        canvas.clipRect(Rect.fromLTRB(-80, -120, 180, clipBottom!));
+      }
+      canvas.translate(0, 150 * 0.13 * (1 - _sitAmount));
+    }
+    atlas.paint(
+      canvas,
+      avatar,
+      frame: frame,
+      beard: _beard,
+      blink: _blinking,
+      coverColor: _style == HairStyle.ghutra ? null : _coverColor,
+      flip: facingLeft && pose == CharacterPose.walking,
+    );
+    canvas.restore();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (!forceVector && CharacterAtlas.instance.ready) {
+      _paint3d(canvas, size);
+      return;
+    }
     canvas.save();
     canvas.scale(size.width / 100, size.height / 150);
 
@@ -1643,7 +1731,10 @@ class CharacterPainter extends CustomPainter {
       old.time != time ||
       old.seed != seed ||
       old.clipBottom != clipBottom ||
-      old.sit != sit;
+      old.sit != sit ||
+      old.fullBody != fullBody ||
+      old.portrait != portrait ||
+      old.facingLeft != facingLeft;
 }
 
 /// ويدجت تعرض الشخصية، ولو [animate] تتحرك (رمش، تنفس، مشي...).
@@ -1708,9 +1799,40 @@ class _CharacterState extends State<Character> with SingleTickerProviderStateMix
                 ? 0
                 : _c.lastElapsedDuration!.inMicroseconds / 1e6,
             seed: widget.seed,
+            fullBody: true,
           ),
         ),
       ),
     );
   }
+}
+
+
+/// صورة الراس والكتوف. مع صور الـ 3D ترسمها مباشرة، وبدونها تكبّر الرسم الفيكتور.
+class CharacterPortrait extends StatelessWidget {
+  const CharacterPortrait({super.key, required this.avatar, this.zoom = 2.0, this.alignY = -0.9});
+  final Avatar avatar;
+
+  /// للفيكتور: كم نكبّر الشخصية الكاملة عشان يبان الراس.
+  final double zoom;
+  final double alignY;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: CharacterAtlas.instance,
+        builder: (_, _) => LayoutBuilder(builder: (_, c) {
+          if (CharacterAtlas.instance.ready) {
+            return CustomPaint(
+              size: Size(c.maxWidth, c.maxHeight),
+              painter: CharacterPainter(avatar: avatar, mood: CharacterMood.happy, portrait: true),
+            );
+          }
+          return OverflowBox(
+            maxWidth: c.maxWidth * zoom,
+            maxHeight: c.maxWidth * zoom * 1.5,
+            alignment: Alignment(0, alignY),
+            child: Character(avatar: avatar, width: c.maxWidth * zoom, mood: CharacterMood.happy, animate: false),
+          );
+        }),
+      );
 }

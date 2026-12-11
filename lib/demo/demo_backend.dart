@@ -55,6 +55,7 @@ class DemoSimulator {
       await _sit(i);
     }
     await _seedHistory();
+    await _seedFriends();
     _listenForRewards();
     _schedule();
   }
@@ -137,6 +138,65 @@ class DemoSimulator {
       {'coins': total, 'totalFocusMin': total},
       SetOptions(merge: true),
     );
+  }
+
+  /// أصدقاء تجريبيين: بعضهم يركّز الحين، وواحد دعاك لغرفة. وفيه واحد
+  /// تقدر تضيفه بالكود RAWI42.
+  Future<void> _seedFriends() async {
+    final users = db.collection('users');
+    final now = DateTime.now();
+    const friends = [
+      ('f1', 'ريم', 1, 1, 1, 2, 410, true),
+      ('f2', 'عبدالله', 3, 6, 0, 4, 1260, true),
+      ('f3', 'لمى', 0, 5, 4, 5, 760, false),
+      ('f4', 'فهد', 2, 0, 0, 0, 95, false),
+    ];
+    // غرفة خاصة تجريبية (يدعوك لها عبدالله)
+    await db.collection('rooms').doc('demo-room').set({
+      'name': 'مذاكرة الكيمياء',
+      'type': 'private',
+      'code': 'KIMYA7',
+      'ownerUid': 'f2',
+      'capacity': SceneLayout.seatCount,
+    });
+    for (final (uid, name, skin, hair, color, outfit, mins, live) in friends) {
+      await users.doc(uid).set({
+        'name': name,
+        'avatar': Avatar(skin: skin, hair: hair, hairColor: color, outfit: outfit).toMap(),
+        'totalFocusMin': mins,
+        'friendCode': 'DEMO${uid.toUpperCase()}',
+        if (live)
+          'focus': {
+            'roomId': uid == 'f2' ? 'demo-room' : roomId,
+            'roomName': uid == 'f2' ? 'مذاكرة الكيمياء' : 'المكتبة العامة',
+            'endsAt': Timestamp.fromDate(now.add(Duration(minutes: uid == 'f2' ? 38 : 17))),
+          },
+      });
+      await users.doc(DemoAuthService.myUid).collection('friends').doc(uid).set({'since': Timestamp.now()});
+      await users.doc(uid).collection('friends').doc(DemoAuthService.myUid).set({'since': Timestamp.now()});
+    }
+    await users.doc('f5').set({
+      'name': 'جود',
+      'avatar': const Avatar(skin: 4, hair: 2, hairColor: 2, outfit: 1).toMap(),
+      'totalFocusMin': 530,
+      'friendCode': 'RAWI42',
+    });
+    await users.doc(DemoAuthService.myUid).collection('invites').doc('demo-room').set({
+      'fromUid': 'f2',
+      'fromName': 'عبدالله',
+      'roomName': 'مذاكرة الكيمياء',
+      'at': Timestamp.now(),
+    });
+    // عبدالله جالس بالغرفة الخاصة
+    await db.collection('rooms').doc('demo-room').collection('seats').doc('2').set({
+      'uid': 'f2',
+      'name': 'عبدالله',
+      'avatar': const Avatar(skin: 3, hair: 6, hairColor: 0, outfit: 4).toMap(),
+      'sessionId': 'f2-session',
+      'startedAt': Timestamp.now(),
+      'endsAt': Timestamp.fromDate(now.add(const Duration(minutes: 38))),
+      'state': 'sitting',
+    });
   }
 
   void _listenForRewards() {

@@ -18,6 +18,28 @@ service cloud.firestore {
       allow update: if isMe(uid) && validProfile(request.resource.data)
         && !request.resource.data.diff(resource.data).affectedKeys()
              .hasAny(['coins', 'totalFocusMin']);
+
+      // الصداقة متبادلة: أي طرف يقدر ينشئ أو يحذف المستندين
+      match /friends/{fid} {
+        allow read: if isMe(uid);
+        allow create: if (isMe(uid) || isMe(fid)) && uid != fid
+          && request.resource.data.keys().hasOnly(['since']);
+        allow delete: if isMe(uid) || isMe(fid);
+      }
+
+      // دعوة لغرفة: بس من صديق، وباسمه هو
+      match /invites/{roomId} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if signedIn()
+          && request.resource.data.fromUid == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid))
+          && exists(/databases/$(database)/documents/rooms/$(roomId));
+      }
+
+      // الغرف اللي دخلتها
+      match /rooms/{roomId} {
+        allow read, write: if isMe(uid);
+      }
     }
 
     match /rooms/{roomId} {
@@ -31,6 +53,12 @@ service cloud.firestore {
       );
       allow delete: if signedIn() && resource.data.type == 'private'
         && resource.data.ownerUid == request.auth.uid;
+      // صاحب الغرفة يغيّر الاسم بس
+      allow update: if signedIn() && resource.data.type == 'private'
+        && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 24;
 
       // كل كرسي = مستند رقمه من 0 إلى 11. كل واحد يتحكم بكرسيه بس.
       match /seats/{seat} {

@@ -58,7 +58,7 @@ void main() {
   });
 
   testWidgets('الرئيسية، المكتبة، الجلسة، الحرق، والسجل', (tester) async {
-    final (sim, _) = await boot(tester);
+    final (sim, container) = await boot(tester);
     await snap(tester, find.byKey(const Key('app')), 'screen_home');
 
     await tester.tap(find.text('ادخل'));
@@ -80,9 +80,19 @@ void main() {
 
     await tester.tap(find.text('الرئيسية'));
     await settle(tester, ms: 3500);
+    await tester.scrollUntilVisible(find.text('سجلّك وإحصائياتك'), 250, scrollable: find.byType(Scrollable).first);
+    await settle(tester, ms: 300);
     await tester.tap(find.text('سجلّك وإحصائياتك'));
     await settle(tester, ms: 1500);
     await snap(tester, find.byKey(const Key('app')), 'screen_stats');
+    container.read(routerProvider).pop();
+    await settle(tester, ms: 1200);
+    await tester.scrollUntilVisible(find.text('الأصدقاء'), -250, scrollable: find.byType(Scrollable).first);
+    await settle(tester, ms: 300);
+    await tester.tap(find.text('الأصدقاء'));
+    await settle(tester, ms: 1500);
+    expect(find.text('يركّزون الحين'), findsOneWidget);
+    await snap(tester, find.byKey(const Key('app')), 'screen_friends');
     sim.dispose();
     await settle(tester, ms: 3000);
   });
